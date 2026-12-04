@@ -1,0 +1,5 @@
+import { notFound } from "next/navigation"; import { items, pageText } from "@/lib/content"; import { Hero, Txt } from "@/components/ui"; import { meta, unfinished } from "@/lib/seo";
+type P = { params: Promise<{ lang: string; slug: string }> };
+const find = async (params: P["params"]) => { const { lang, slug } = await params; return items("policy", lang).find((x) => x.data.slug === slug); };
+export async function generateMetadata({ params }: P) { const p = await find(params); if (!p) return {}; const { lang, slug } = await params; return meta({ lang, path: `/policy/${slug}`, title: p.t("seo") || `${p.t("title")} | ${pageText("site", lang).brand}`, desc: p.t("seoDesc") || (unfinished(p.t("body")) ? "" : p.t("body")), keys: p.t("seoKeys"), hide: unfinished(p.t("body")) }); }
+export default async function Policy({ params }: P) { const p = await find(params); if (!p) notFound(); return <><Hero small title={p.t("title")} /><section className="wrap py-section max-w-4xl"><div className="card p-gutter-lg lg:p-12"><Txt className="lead">{p.t("body")}</Txt></div></section></>; }

@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+html { scroll-behavior: smooth; }
+[dir="rtl"] * { letter-spacing: 0 !important; font-style: normal !important; }
+:focus-visible { outline: 2px solid rgb(var(--c-light-tertiary)); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@layer components {
+  .wrap { @apply max-w-7xl mx-auto px-gutter-lg lg:px-page-margin; }
+  .kick { @apply font-label text-label-md uppercase tracking-widest text-light-tertiary; }
+  .kick-gold { @apply font-label text-label-md uppercase tracking-widest text-light-secondary; }
+  .h2 { @apply font-headline text-headline-lg-mobile lg:text-headline-lg text-light-on-surface text-balance; }
+  .d2 { @apply font-display text-display-md-mobile lg:text-display-md text-balance; }
+  .card { @apply bg-light-surface-container-low border border-light-outline-variant rounded-lg shadow-[0_10px_34px_-12px_rgb(var(--c-forest-green)/0.18)]; }
+  .lead { @apply font-body text-body-lg text-light-on-surface-variant text-pretty whitespace-pre-line; }
+  .btn { @apply inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary px-gutter-lg py-3.5 rounded-full font-label text-label-lg uppercase tracking-widest transition-colors duration-state-change hover:bg-light-tertiary hover:text-light-on-tertiary disabled:opacity-50 disabled:pointer-events-none; }
+  .btn2 { @apply inline-flex items-center justify-center gap-gutter-sm border border-light-primary text-light-on-surface px-gutter-lg py-3.5 rounded-full font-label text-label-lg uppercase tracking-widest transition-colors duration-state-change hover:bg-light-primary hover:text-light-on-primary disabled:opacity-50 disabled:pointer-events-none; }
+  .btn3 { @apply inline-flex items-center justify-center gap-gutter-sm bg-light-secondary text-light-on-secondary px-gutter-xl py-3.5 rounded-full font-label text-label-lg uppercase tracking-widest transition-colors duration-state-change hover:bg-light-surface hover:text-light-on-surface disabled:opacity-50 disabled:pointer-events-none; }
+  .field { @apply w-full bg-light-surface border border-light-outline-variant rounded-sm px-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-outline; }
+  .lbl { @apply font-label text-label-md text-light-on-surface; }
+  .btn-buy { @apply inline-flex items-center justify-center gap-gutter-sm bg-light-secondary text-light-on-secondary px-gutter-xl py-4 rounded-full font-label text-label-lg uppercase tracking-widest transition-colors duration-state-change hover:bg-light-tertiary hover:text-light-on-tertiary disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-line { @apply inline-flex items-center justify-center gap-gutter-sm border border-light-secondary text-light-on-primary px-gutter-xl py-4 rounded-full font-label text-label-lg uppercase tracking-widest transition-colors duration-state-change hover:bg-light-on-primary hover:text-light-primary; }
+  .price { @apply font-headline text-light-tertiary; font-size: calc(30px * var(--text-scale, 1)); line-height: 1.2; font-weight: 700; font-variant-numeric: lining-nums; }
+  .hero { background: radial-gradient(circle at 74% 45%, rgb(var(--c-hero-glow)) 0, rgb(var(--c-light-primary)) 50%, rgb(var(--c-forest-green)) 100%); }
+  [dir="rtl"] .hero { background: radial-gradient(circle at 26% 45%, rgb(var(--c-hero-glow)) 0, rgb(var(--c-light-primary)) 50%, rgb(var(--c-forest-green)) 100%); }
+  .hero-title { @apply font-display; font-weight: 500; font-size: calc(clamp(40px, 6vw, 76px) * var(--text-scale, 1)); line-height: calc(1.04 * var(--lh, 1)); letter-spacing: -0.01em; }
+  .hero-mid, [dir="rtl"] .hero-mid { background: radial-gradient(ellipse at 50% 20%, rgb(var(--c-hero-glow)) 0, rgb(var(--c-light-primary)) 48%, rgb(var(--c-forest-green)) 100%); }
+  .hero .field { @apply text-light-on-surface; }
+  .page-title { @apply font-display; font-weight: 500; font-size: calc(clamp(34px, 4.6vw, 60px) * var(--text-scale, 1)); line-height: calc(1.08 * var(--lh, 1)); letter-spacing: -0.01em; }
+  .chip { @apply inline-block rounded-full bg-light-secondary text-light-on-secondary px-4 py-1.5 font-label text-label-md; }
+  #main .kick::before { content: ""; display: inline-block; width: 26px; height: 2px; margin-inline-end: 10px; vertical-align: middle; background: rgb(var(--c-light-secondary)); }
+  .arch { border-radius: 230px 230px 14px 14px; box-shadow: 0 0 0 2px rgb(var(--c-light-secondary)), 0 0 0 11px rgb(var(--c-light-secondary) / 0.18), 0 30px 60px rgb(0 0 0 / 0.4); }
+}
+/* Gentle movement, on the website only. Off for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  #main article.card, #main a.card { transition: transform .25s, box-shadow .25s; }
+  #main article.card:hover, #main a.card:hover { transform: translateY(-5px); box-shadow: 0 22px 44px -14px rgb(var(--c-forest-green) / 0.32); }
+  @supports (animation-timeline: view()) {
+    @keyframes rise { from { opacity: 0; transform: translateY(28px); } }
+    #main > section:nth-of-type(n+3) > * { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 220px; }
+  }
+}

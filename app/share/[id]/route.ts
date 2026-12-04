@@ -1,0 +1,10 @@
+import fs from "node:fs/promises"; import path from "node:path"; import sharp from "sharp";
+import { db, DEFAULTS, UPLOADS } from "@/lib/db";
+// Pictures for link previews (WhatsApp, Facebook, Google): always a 1200x630 JPG. "logo" is the square logo.
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params; const head = { "Cache-Control": "public, max-age=86400" };
+  if (id === "logo") return new Response(new Uint8Array(await sharp(path.join(process.cwd(), "app", "icon.svg"), { density: 600 }).resize(512, 512, { fit: "contain", background: "#0E3A2A" }).flatten({ background: "#0E3A2A" }).png().toBuffer()), { headers: { ...head, "Content-Type": "image/png" } });
+  const m = /^\d+$/.test(id) ? db().prepare("select file from media where id=?").get(Number(id)) as { file: string } | undefined : undefined;
+  if (m) for (const dir of [UPLOADS, DEFAULTS]) try { const b = await fs.readFile(path.join(dir, path.basename(m.file))); return new Response(new Uint8Array(await sharp(b).resize(1200, 630, { fit: "cover", position: "centre" }).jpeg({ quality: 82 }).toBuffer()), { headers: { ...head, "Content-Type": "image/jpeg" } }); } catch {}
+  return new Response("Not found", { status: 404 });
+}

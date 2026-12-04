@@ -1,0 +1,31 @@
+import "../globals.css";
+import { notFound } from "next/navigation"; import Link from "next/link";
+import { defaultLang, items, languages, pageText } from "@/lib/content"; import { themeCss } from "@/lib/theme"; import { fontClass } from "@/lib/fonts"; import { currentAdmin } from "@/lib/auth";
+import { base, Json } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui";
+export const dynamic = "force-dynamic";
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }) { const { lang } = await params; const l = languages().some((x) => x.code === lang) ? lang : defaultLang().code; const t = pageText("home", l); return { metadataBase: new URL(await base()), title: t.seo, description: t.seoDesc }; }
+export default async function Layout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
+  const { lang } = await params; const all = languages(); const L = all.find((l) => l.code === lang);
+  if (!L || (!L.enabled && !(await currentAdmin()))) notFound();
+  const t = pageText("site", lang), ui = pageText("ui", lang); const a = "font-body text-body-md opacity-90 hover:text-light-secondary transition-colors";
+  const root = await base(), same = items("social", lang).map((s) => s.data.url).filter(Boolean), guides = items("guide", lang).length > 0;
+  const org = { "@graph": [{ "@type": "Organization", "@id": `${root}/#org`, name: t.brand, url: root, logo: `${root}/share/logo`, areaServed: "PK", ...(same.length ? { sameAs: same } : {}) }, { "@type": "WebSite", "@id": `${root}/#site`, name: t.brand, url: `${root}/${lang}`, inLanguage: lang, publisher: { "@id": `${root}/#org` } }] };
+  return <html lang={lang} dir={L.dir} className={fontClass}><head><style dangerouslySetInnerHTML={{ __html: themeCss(L) }} /></head>
+    <body className="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary selection:text-light-on-primary min-h-screen flex flex-col">
+      <Json data={org} /><Site ui={ui} lang={lang}>
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:p-3 focus:bg-light-surface">{ui.skip}</a>
+        {!L.enabled && <p className="bg-light-secondary text-light-on-secondary text-center text-body-sm py-1">Preview: visitors cannot see this language yet.</p>}
+        <div className="bg-light-primary text-light-on-primary"><div className="wrap py-2 flex items-center justify-center gap-gutter-md text-center"><span className="font-label text-label-sm uppercase tracking-widest text-light-secondary">{t.announce}</span><span className="hidden sm:inline font-body text-body-sm opacity-90">· {t.announce2}</span></div></div>
+        <Header brand={t.brand} langs={all.filter((l) => l.enabled || l.code === lang).map(({ code, name, dir }) => ({ code, name, dir }))} />
+        <main id="main" className="flex-1">{children}</main>
+        <footer className="bg-forest-green text-light-on-primary border-t-2 border-light-secondary pt-section pb-gutter-xl"><div className="wrap">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-xl pb-gutter-xl border-b border-light-secondary">
+            <div className="md:col-span-4 flex flex-col gap-gutter-md"><div className="flex items-center gap-gutter-sm"><Leaf className="w-6 h-6 text-light-secondary shrink-0" /><span className="font-headline text-headline-md tracking-widest uppercase">{t.brand}</span></div><p className="font-headline text-headline-sm italic text-light-secondary">{t.footTag}</p><p className="font-body text-body-sm opacity-85 max-w-xs text-pretty">{t.footText}</p></div>
+            <div className="md:col-span-3 flex flex-col gap-gutter-sm"><span className="kick-gold">{ui.quickLinks}</span>{[["shop", ui.shop], ["ingredients", ui.ingredients], ["about", ui.about], ...(guides ? [["guides", ui.guides]] : []), ["contact", ui.contactUs]].map(([p, l]) => <Link key={p} href={`/${lang}/${p}`} className={a}>{l}</Link>)}</div>
+            <div className="md:col-span-2 flex flex-col gap-gutter-sm"><span className="kick-gold">{ui.social}</span>{items("social", lang).map((s) => s.data.url ? <a key={s.id} href={s.data.url} target="_blank" rel="noopener noreferrer" className={a}>{s.t("name")}</a> : <span key={s.id} className="font-body text-body-md opacity-90">{s.t("name")}</span>)}</div>
+            <div className="md:col-span-3 flex flex-col gap-gutter-sm"><span className="kick-gold">{ui.policies}</span>{items("policy", lang).map((p) => <Link key={p.id} href={`/${lang}/policy/${p.data.slug}`} className={a}>{p.t("title")}</Link>)}</div>
+          </div>
+          <div className="pt-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-md text-center"><span className="font-body text-body-sm opacity-80">{t.copyright}</span><span className="font-mono text-mono-sm text-light-secondary">{t.footNote}</span></div>
+        </div></footer>
+      </Site></body></html>;
+}
