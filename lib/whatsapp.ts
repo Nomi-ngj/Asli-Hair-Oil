@@ -17,8 +17,9 @@ export function orderLinks(o: Record<string, any>, root: string) {
   const lang = String(o.lang), t = pageText("whatsapp", lang), ui = pageText("ui", lang), T = (k: string) => text(`page.track.${k}`, lang);
   const items = (JSON.parse(o.lines) as any[]).map((l) => `• ${l.qty} × ${l.name}${l.size ? ` ${l.size}` : ""}${(l.pack ?? 1) > 1 ? ` (${ui.bottles.replace("{n}", String(l.pack))})` : ""}`).join("\n");
   const v: Record<string, string> = { name: String(c.fullName ?? "").split(/\s+/)[0] ?? "", order: o.ref, items, total: money(o.total, lang) ?? ui.tbd, link: `${root}/${lang}/track?ref=${encodeURIComponent(o.ref)}`, brand: pageText("site", lang).brand };
-  const st = isStatus(o.status) ? o.status : "new", k = KEY[st];
-  const details = [T(`d${k}`), o.courier && `${T("courier")}: ${o.courier}`, o.tracking && `${T("tracking")}: ${o.tracking}`, o.link, o.note].filter(Boolean).join("\n");
+  // a cancelled order whose payment was rejected says why it was cancelled
+  const st = isStatus(o.status) ? o.status : "new", k = KEY[st], why = st === "cancelled" && (o.paystatus === "unclear" || o.paystatus === "missing") ? "dCancelledPay" : `d${k}`;
+  const details = [T(why), o.courier && `${T("courier")}: ${o.courier}`, o.tracking && `${T("tracking")}: ${o.tracking}`, o.link, o.note].filter(Boolean).join("\n");
   return { to, placed: waLink(to, fill(t.msgPlaced, v)), update: waLink(to, fill(t.msgUpdate, { ...v, status: T(`s${k}`), details })), review: waLink(to, fill(t.msgReview, v)),
     payOk: waLink(to, fill(t.msgPayOk, v)), payUnclear: waLink(to, fill(t.msgPayUnclear, v)), payMissing: waLink(to, fill(t.msgPayMissing, v)) };
 }

@@ -16,7 +16,7 @@ export default async function Layout({ children, params }: { children: React.Rea
     <body suppressHydrationWarning className="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary selection:text-light-on-primary min-h-screen flex flex-col">
       <Json data={org} /><Site ui={ui} lang={lang}><Motion on={t.motion !== "off"} /><Analytics off={admin} ga4={tg.ga4} meta={tg.meta} tiktok={tg.tiktok} currency="PKR" />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:p-3 focus:bg-light-surface">{ui.skip}</a>
-        {!L.enabled && <p className="bg-light-secondary text-light-on-secondary text-center text-body-sm py-1">Preview: visitors cannot see this language yet.</p>}
+        {!L.enabled && <p className="bg-light-secondary text-light-on-secondary text-center text-body-sm py-1">{ui.previewLang}</p>}
         <div className="bg-light-primary text-light-on-primary"><div className="wrap py-2 flex items-center justify-center gap-gutter-md text-center"><span className="font-label text-label-sm uppercase tracking-widest text-light-secondary">{t.announce}</span><span className="hidden sm:inline font-body text-body-sm opacity-90">· {t.announce2}</span></div></div>
         <Header brand={t.brand} langs={all.filter((l) => l.enabled || l.code === lang).map(({ code, name, dir }) => ({ code, name, dir }))} />
         <main id="main" className="flex-1">{children}</main>
