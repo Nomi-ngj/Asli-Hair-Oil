@@ -41,6 +41,7 @@ Almost everything on the site can be changed here: texts, pictures, prices, ship
 - Shop, product, ingredients, about, contact, cart and checkout pages, plus hair care guides
 - Cart and checkout with city and area for all of Pakistan, and shipping fees based on distance
 - No online payment: orders are saved and confirmed by the shop
+- Customer reviews managed in admin: screenshots, voice notes and videos (uploaded, or a YouTube, Instagram, TikTok or Facebook link), with stars, order, and show or hide
 - English and Urdu (right to left). Add more languages in admin, or download and upload them as JSON. A language can be turned on only when it is 100% translated.
 - Admin panel for page texts, products, prices, pictures, colours, fonts, shipping, orders and messages
 - SEO: titles, descriptions and keywords for each page and language, share pictures, product price data, sitemap.xml, robots.txt and links between the language versions

@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 html { scroll-behavior: smooth; }
+/* smooth scrolling by Lenis, when scroll animations are on */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: clip; }
 [dir="rtl"] * { letter-spacing: 0 !important; font-style: normal !important; }
 :focus-visible { outline: 2px solid rgb(var(--c-light-tertiary)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
@@ -26,6 +31,7 @@ html { scroll-behavior: smooth; }
   .hero-title { @apply font-display; font-weight: 500; font-size: calc(clamp(40px, 6vw, 76px) * var(--text-scale, 1)); line-height: calc(1.04 * var(--lh, 1)); letter-spacing: -0.01em; }
   .hero-mid, [dir="rtl"] .hero-mid { background: radial-gradient(ellipse at 50% 20%, rgb(var(--c-hero-glow)) 0, rgb(var(--c-light-primary)) 48%, rgb(var(--c-forest-green)) 100%); }
   .hero .field { @apply text-light-on-surface; }
+  .field[aria-invalid="true"] { @apply border-light-error ring-1 ring-light-error; }
   .page-title { @apply font-display; font-weight: 500; font-size: calc(clamp(34px, 4.6vw, 60px) * var(--text-scale, 1)); line-height: calc(1.08 * var(--lh, 1)); letter-spacing: -0.01em; }
   .chip { @apply inline-block rounded-full bg-light-secondary text-light-on-secondary px-4 py-1.5 font-label text-label-md; }
   #main .kick::before { content: ""; display: inline-block; width: 26px; height: 2px; margin-inline-end: 10px; vertical-align: middle; background: rgb(var(--c-light-secondary)); }
@@ -40,3 +46,5 @@ html { scroll-behavior: smooth; }
     #main > section:nth-of-type(n+3) > * { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 220px; }
   }
 }
+
+html[data-review] [data-wa-float] { display: none; }

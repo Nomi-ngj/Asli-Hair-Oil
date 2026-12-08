@@ -1,9 +1,24 @@
 "use client";
-import { useState } from "react"; import { COLORS } from "@/lib/theme-defaults";
+import { useEffect, useRef, useState } from "react"; import { COLORS } from "@/lib/theme-defaults";
 type M = { id: number; label: string; src: string };
-export function ImagePick({ name, value, media, optional }: { name: string; value: number | null; media: M[]; optional?: boolean }) {
-  const [v, setV] = useState(value); const [open, setOpen] = useState(false); const cur = media.find((m) => m.id === v);
-  return <div className="flex flex-col gap-2"><input type="hidden" name={name} value={v ?? ""} /><div className="flex items-center gap-4">{cur ? <img src={cur.src} alt="" className="w-24 h-24 object-cover rounded-sm" /> : <span className="w-24 h-24 card border-dashed flex items-center justify-center text-body-sm">None</span>}<span>{cur?.label}</span><button type="button" className="btn2 py-2 px-3" onClick={() => setOpen(!open)}>{open ? "Close" : "Choose"}</button>{optional && v && <button type="button" className="underline" onClick={() => setV(null)}>Remove</button>}</div>{open && <Grid media={media} on={(id) => { setV(id); setOpen(false); }} sel={v ? [v] : []} />}</div>;
+export function ImagePick({ name, value, media, optional, upload }: { name: string; value: number | null; media: M[]; optional?: boolean; upload?: boolean }) {
+  const [v, setV] = useState(value); const [open, setOpen] = useState(false); const [file, setFile] = useState(""); const cur = media.find((m) => m.id === v);
+  return <div className="flex flex-col gap-2"><input type="hidden" name={name} value={v ?? ""} /><div className="flex flex-wrap items-center gap-4">{file ? <img src={file} alt="" className="w-24 h-24 object-cover rounded-sm" /> : cur ? <img src={cur.src} alt="" className="w-24 h-24 object-cover rounded-sm" /> : <span className="w-24 h-24 card border-dashed flex items-center justify-center text-body-sm">None</span>}<span>{file ? "New picture, saved when you press Save" : cur?.label}</span>{upload && <label className="btn2 py-2 px-3 cursor-pointer focus-within:outline">Upload new<input type="file" name={`${name}__file`} accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; setFile(f ? URL.createObjectURL(f) : ""); }} /></label>}<button type="button" className="btn2 py-2 px-3" onClick={() => setOpen(!open)}>{open ? "Close" : upload ? "Choose from Pictures" : "Choose"}</button>{optional && v && !file && <button type="button" className="underline" onClick={() => setV(null)}>Remove</button>}</div>{open && <Grid media={media} on={(id) => { setV(id); setOpen(false); }} sel={v ? [v] : []} />}</div>;
+}
+// Bundle packs. The rows are sent as JSON and checked again on the server.
+export function PacksPick({ name, value, currency }: { name: string; value: { n: number; price: number }[]; currency: string }) {
+  const [rows, setRows] = useState(value.map((p) => ({ n: String(p.n), price: String(p.price) })));
+  const set = (i: number, k: "n" | "price", x: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: x } : r)));
+  const json = JSON.stringify(rows.filter((r) => r.n !== "" || r.price !== "").map((r) => ({ n: Number(r.n), price: r.price === "" ? null : Number(r.price) })));
+  return <div className="flex flex-col gap-2"><input type="hidden" name={name} value={json} />{rows.length > 0 && <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-start max-w-xl"><span className="text-body-sm">Bottles</span><span className="text-body-sm">Price for the pack</span><span />{rows.map((r, i) => <div key={i} className="contents"><input aria-label="Bottles" type="number" min={2} max={20} step={1} value={r.n} onChange={(e) => set(i, "n", e.target.value)} className="field" /><div><input aria-label="Price for the pack" type="number" min={0} step="0.01" value={r.price} onChange={(e) => set(i, "price", e.target.value)} className="field" />{Number(r.n) > 1 && r.price !== "" && <span className="text-body-sm">{currency} {Math.round(Number(r.price) / Number(r.n)).toLocaleString("en-PK")} per bottle</span>}</div><button type="button" className="underline mt-3" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</button></div>)}</div>}<button type="button" className="btn2 py-2 px-3 self-start" onClick={() => setRows([...rows, { n: String(Math.max(1, ...rows.map((r) => Number(r.n) || 1)) + 1), price: "" }])}>Add a pack</button></div>;
+}
+export function AudioPick({ name, value }: { name: string; value: string }) {
+  const [drop, setDrop] = useState(false); const [file, setFile] = useState("");
+  return <div className="flex flex-col gap-2"><input type="hidden" name={name} value={drop ? "" : value} />{value && !drop && !file && <div className="flex flex-wrap items-center gap-3"><audio controls preload="none" src={`/media/${value}`} className="max-w-full" /><button type="button" className="underline" onClick={() => setDrop(true)}>Remove</button></div>}{file && <span>{file}: saved when you press Save</span>}<label className="btn2 py-2 px-3 self-start cursor-pointer focus-within:outline">{value && !drop ? "Replace voice note" : "Upload voice note"}<input type="file" name={`${name}__file`} accept="audio/*,.opus,.m4a" className="sr-only" onChange={(e) => setFile(e.target.files?.[0]?.name ?? "")} /></label></div>;
+}
+export function VideoPick({ name, value }: { name: string; value: string }) {
+  const [drop, setDrop] = useState(false); const [file, setFile] = useState(""); const [big, setBig] = useState(false);
+  return <div className="flex flex-col gap-2"><input type="hidden" name={name} value={drop ? "" : value} />{value && !drop && !file && <div className="flex flex-wrap items-end gap-3"><video controls preload="metadata" playsInline src={`/media/${value}`} className="w-48 max-h-80 rounded-sm bg-black" /><button type="button" className="underline" onClick={() => setDrop(true)}>Remove</button></div>}{file && <span className={big ? "text-light-error" : ""}>{big ? `${file} is larger than 100 MB. Choose a shorter or smaller video.` : `${file}: uploaded when you press Save. Large videos can take a minute.`}</span>}<label className="btn2 py-2 px-3 self-start cursor-pointer focus-within:outline">{value && !drop ? "Replace video" : "Upload video"}<input type="file" name={`${name}__file`} accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; setFile(f?.name ?? ""); setBig(!!f && f.size > 100 * 1024 * 1024); }} /></label></div>;
 }
 function Grid({ media, on, sel }: { media: M[]; on: (id: number) => void; sel: number[] }) { return <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-h-80 overflow-auto card p-2">{media.map((m) => <button type="button" key={m.id} onClick={() => on(m.id)} aria-label={m.label} className={`text-left text-body-sm ${sel.includes(m.id) ? "outline outline-2 outline-light-tertiary" : ""}`}><img src={m.src} alt="" loading="lazy" className="w-full aspect-square object-cover rounded-sm" /><span className="block truncate">{m.label}</span></button>)}</div>; }
 export function ImagesPick({ name, value, media }: { name: string; value: number[]; media: M[] }) {
@@ -37,3 +52,16 @@ export function LoadJson({ form }: { form: string }) {
   };
   return <div className="flex flex-col items-start gap-2"><label className="btn2 py-2 cursor-pointer focus-within:outline">Load JSON<input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => { load(e.target.files?.[0]); e.target.value = ""; }} /></label><p>Fills the boxes of this section only, so you can check them first. Nothing is saved until you press Save.</p><p role="status" className={bad ? "text-light-error" : "font-semibold"}>{msg}</p></div>;
 }
+
+// Shows only the boxes that fit the chosen type, like the video upload for a video review.
+export function ShowFor({ field }: { field: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const form = ref.current?.closest("form"); const sel = form?.querySelector<HTMLSelectElement>(`select[name="${field}"]`); if (!form || !sel) return;
+    const show = () => { for (const el of form.querySelectorAll<HTMLElement>("[data-when],[data-unless]")) { const w = el.dataset.when?.split(" "), u = el.dataset.unless?.split(" "); el.hidden = (w ? !w.includes(sel.value) : false) || (u ? u.includes(sel.value) : false); } };
+    show(); sel.addEventListener("change", show); return () => sel.removeEventListener("change", show);
+  }, [field]);
+  return <span ref={ref} hidden />;
+}
+// Ticks or unticks every box with this name in the same form.
+export function TickAll({ name, label }: { name: string; label: string }) { return <input type="checkbox" aria-label={label} title={label} className="w-5 h-5 accent-light-primary" onChange={(e) => { e.currentTarget.form?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((c) => { c.checked = e.currentTarget.checked; }); }} />; }

@@ -1,7 +1,7 @@
 import "server-only";
 import Database from "better-sqlite3";
 import fs from "node:fs"; import path from "node:path";
-import { seed } from "./seed"; import { seedSeo } from "./seo-content"; import urdu from "./urdu.json";
+import { seed } from "./seed"; import { seedSeo } from "./seo-content"; import urdu from "./urdu.json"; import { upgradeCatalog } from "./catalog"; import { upgradePay } from "./upgrade-pay"; import { upgradeFeatured } from "./upgrade-featured"; import { upgradePlaces } from "./upgrade-places"; import { upgrade, upgrade3, upgrade4, upgrade5, upgrade6, upgrade7, upgrade8, upgrade9, upgradeSizes, upgrade10, upgradeStock, upgradeStockText, upgradeCartStock } from "./upgrade";
 export const DATA = process.env.DATA_DIR ? path.resolve(/*turbopackIgnore: true*/ process.env.DATA_DIR) : path.join(process.cwd(), "data");
 export const UPLOADS = path.join(DATA, "uploads");
 export const DEFAULTS = path.join(process.cwd(), "assets", "defaults");
@@ -20,11 +20,14 @@ function open() {
   create table if not exists media(id integer primary key autoincrement, key text unique, label text not null, file text not null, default_file text, placeholder integer not null default 0, note text not null default '', rev integer not null default 1);
   create table if not exists fonts(id integer primary key autoincrement, name text unique not null, file text not null);
   create table if not exists orders(id integer primary key autoincrement, ref text unique not null, created text not null default (datetime('now')), status text not null default 'new', customer text not null, lines text not null, subtotal real, shipping real, total real, payment text not null, lang text not null);
+  create table if not exists events(id integer primary key autoincrement, at text not null default (datetime('now')), vid text not null, type text not null, path text not null default '', lang text not null default '', source text not null default '', medium text not null default '', campaign text not null default '', content text not null default '', term text not null default '', click text not null default '', ref text not null default '', device text not null default '', product integer, value real, oref text not null default '');
+  create index if not exists events_at on events(at);
   create table if not exists messages(id integer primary key autoincrement, created text not null default (datetime('now')), name text, email text, phone text, subject text, message text, done integer not null default 0);
   `);
   // "begin immediate" so two processes starting together cannot both seed
-  db.transaction(() => { if (!db.prepare("select 1 from languages").get()) seed(db); seedSeo(db, urdu); }).immediate();
+  db.transaction(() => { if (!db.prepare("select 1 from languages").get()) seed(db); seedSeo(db, urdu); upgrade(db, urdu); upgrade3(db, urdu); upgrade4(db, urdu); upgrade5(db); upgrade6(db, urdu); upgrade7(db); upgrade8(db, urdu); upgrade9(db, urdu); upgradeSizes(db); upgrade10(db, urdu); upgradeCatalog(db); upgradeStock(db); upgradeStockText(db); upgradeCartStock(db); upgradePay(db); upgradeFeatured(db); upgradePlaces(db); }).immediate();
   return db;
 }
-const g = globalThis as unknown as { __db?: Database.Database };
-export function db() { return (g.__db ??= open()); }
+const g = globalThis as unknown as { __db?: Database.Database; __shop5?: boolean; __stock?: boolean; __stock2?: boolean; __stock3?: boolean; __pay?: boolean; __featured?: boolean; __places?: boolean };
+// upgradeCatalog, upgradeStock and upgradePay also run on a connection that was opened before they existed, so a running server picks them up
+export function db() { const d = (g.__db ??= open()); if (!g.__shop5) { g.__shop5 = true; d.transaction(() => upgradeCatalog(d)).immediate(); } if (!g.__stock) { g.__stock = true; d.transaction(() => upgradeStock(d)).immediate(); } if (!g.__stock2) { g.__stock2 = true; d.transaction(() => upgradeStockText(d)).immediate(); } if (!g.__stock3) { g.__stock3 = true; d.transaction(() => upgradeCartStock(d)).immediate(); } if (!g.__pay) { g.__pay = true; d.transaction(() => upgradePay(d)).immediate(); } if (!g.__featured) { g.__featured = true; d.transaction(() => upgradeFeatured(d)).immediate(); } if (!g.__places) { g.__places = true; d.transaction(() => upgradePlaces(d)).immediate(); } return d; }
