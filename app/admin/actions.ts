@@ -167,7 +167,7 @@ const BADAUDIO = "That voice note could not be used. Choose an MP3, M4A, OGG, OP
 async function storeAudio(file: File): Promise<string | null> {
   if (file.size > 15 * 1024 * 1024) return null; const b = Buffer.from(await file.arrayBuffer()); const at = (i: number, s: string) => b.subarray(i, i + s.length).toString("latin1") === s;
   const ext = at(0, "ID3") || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) ? "mp3" : at(0, "OggS") ? "ogg" : at(0, "RIFF") && at(8, "WAVE") ? "wav" : at(4, "ftyp") ? "m4a" : at(0, "\x1a\x45\xdf\xa3") ? "webm" : "";
-  if (!ext) return null; const name = crypto.randomBytes(10).toString("hex") + "." + ext; await fs.writeFile(path.join(UPLOADS, name), b); return name;
+  if (!ext) return null; const name = crypto.randomBytes(10).toString("hex") + "." + ext; await fs.writeFile(path.join(/*turbopackIgnore: true*/ UPLOADS, name), b); return name;
 }
 const BADVIDEO = "That video could not be used. Choose an MP4, MOV or WebM video under 100 MB.";
 // Videos are kept as they are, like voice notes. MP4 and MOV start with "ftyp"; WebM with its own mark.
@@ -175,7 +175,7 @@ async function storeVideo(file: File): Promise<string | null> {
   if (file.size > 100 * 1024 * 1024) return null; const b = Buffer.from(await file.arrayBuffer()); const at = (i: number, s: string) => b.subarray(i, i + s.length).toString("latin1") === s;
   const brand = at(4, "ftyp") ? b.subarray(8, 12).toString("latin1") : ""; if (/^M4[ABP] $/.test(brand)) return null;
   const ext = brand === "qt  " ? "mov" : brand ? "mp4" : at(0, "\x1a\x45\xdf\xa3") ? "webm" : "";
-  if (!ext) return null; const name = crypto.randomBytes(10).toString("hex") + "." + ext; await fs.writeFile(path.join(UPLOADS, name), b); return name;
+  if (!ext) return null; const name = crypto.randomBytes(10).toString("hex") + "." + ext; await fs.writeFile(path.join(/*turbopackIgnore: true*/ UPLOADS, name), b); return name;
 }
 // Short TikTok and Facebook share links (vm.tiktok.com, fb.watch) are opened once to find the full video link.
 async function fullVideoLink(v: string): Promise<string | null> {
@@ -216,7 +216,7 @@ export async function resetTheme() { await requireSuper("/admin/theme", "Only a 
 export async function addFont(f: FormData) {
   await requireAdmin(); const file = f.get("file"); const name = str(f, "name", 40).replace(/[^a-zA-Z0-9 -]/g, "").trim(); if (!name || !(file instanceof File) || !file.size || file.size > 5e6) return done("/admin/theme", "Give the font a name and choose a file under 5 MB.", true);
   const b = Buffer.from(await file.arrayBuffer()); const sig = b.subarray(0, 4).toString("latin1"); const ext = sig === "wOF2" ? "woff2" : sig === "wOFF" ? "woff" : sig === "OTTO" ? "otf" : sig === "\0\x01\0\0" || sig === "true" ? "ttf" : ""; if (!ext) return done("/admin/theme", "That is not a font file (woff2, woff, ttf or otf).", true);
-  if (BUILTIN[name] || fontNames().some((n) => n.toLowerCase() === name.toLowerCase())) return done("/admin/theme", "A font with that name exists already.", true); const out = crypto.randomBytes(10).toString("hex") + "." + ext; await fs.writeFile(path.join(UPLOADS, out), b); db().prepare("insert into fonts(name,file) values(?,?)").run(name, out); done("/admin/theme", "Font added. You can choose it now.");
+  if (BUILTIN[name] || fontNames().some((n) => n.toLowerCase() === name.toLowerCase())) return done("/admin/theme", "A font with that name exists already.", true); const out = crypto.randomBytes(10).toString("hex") + "." + ext; await fs.writeFile(path.join(/*turbopackIgnore: true*/ UPLOADS, out), b); db().prepare("insert into fonts(name,file) values(?,?)").run(name, out); done("/admin/theme", "Font added. You can choose it now.");
 }
 // Reads a {"key": "value"} file. Returns null when there is no file, or a message when the file is wrong.
 async function readJson(f: FormData): Promise<Record<string, string> | string | null> {

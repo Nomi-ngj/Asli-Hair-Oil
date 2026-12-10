@@ -4,7 +4,7 @@ const config: NextConfig = {
   turbopack: { root: process.cwd() },
   images: { localPatterns: [{ pathname: "/media/**" }], formats: ["image/avif", "image/webp"] }, // AVIF is about 20% smaller than WebP on phones; browsers without it get WebP
   htmlLimitedBots: /.*/, // search tags are always in the page head
-  experimental: { serverActions: { bodySizeLimit: "110mb" } },
+  experimental: { serverActions: { bodySizeLimit: "110mb" }, turbopackPluginRuntimeStrategy: "workerThreads" }, // Hostinger's build box blocks loopback TCP between Turbopack and its PostCSS workers
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },
