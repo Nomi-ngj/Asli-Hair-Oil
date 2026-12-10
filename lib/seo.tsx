@@ -24,3 +24,9 @@ export const crumbs = (root: string, lang: string, list: [string, string][]) => 
 // Unfinished texts start with a square bracket. They are kept away from search engines.
 export const unfinished = (s: string) => !s || /^\s*\[/.test(s);
 export const faqData = (list: { q: string; a: string }[]) => ({ "@type": "FAQPage", mainEntity: list.filter((f) => !unfinished(f.a)).map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) });
+// The browser-tab icon and Google logo: the logo chosen under Header and footer in admin, or the built-in leaf icon.
+// ?v= changes when the logo is replaced, so browsers fetch the new one.
+export function logoUrl() { const m = media().find((x) => x.id === Number(settings()["page.site.logo"])); return `/share/logo${m ? `?v=${m.id}-${m.rev}` : ""}`; }
+// Every leaf mark on the site (header, footer, page tops, admin) has the class "leaf". When a logo is chosen under
+// Header and footer, this CSS shows that logo in their place, so the logo is changed in one spot only.
+export function logoCss() { const m = media().find((x) => x.id === Number(settings()["page.site.logo"])); return m ? `svg.leaf{background:url("/share/logo?v=${m.id}-${m.rev}") center/contain no-repeat}svg.leaf>*{display:none}` : ""; }

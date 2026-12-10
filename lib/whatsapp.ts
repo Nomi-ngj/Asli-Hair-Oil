@@ -16,7 +16,7 @@ export function orderLinks(o: Record<string, any>, root: string) {
   const c = JSON.parse(o.customer); const to = phoneNumber(String(c.whatsapp || c.phone || "")); if (!to) return null;
   const lang = String(o.lang), t = pageText("whatsapp", lang), ui = pageText("ui", lang), T = (k: string) => text(`page.track.${k}`, lang);
   const items = (JSON.parse(o.lines) as any[]).map((l) => `• ${l.qty} × ${l.name}${l.size ? ` ${l.size}` : ""}${(l.pack ?? 1) > 1 ? ` (${ui.bottles.replace("{n}", String(l.pack))})` : ""}`).join("\n");
-  const v: Record<string, string> = { name: String(c.fullName ?? "").split(/\s+/)[0] ?? "", order: o.ref, items, total: money(o.total, lang) ?? ui.tbd, link: `${root}/${lang}/track?ref=${encodeURIComponent(o.ref)}`, brand: pageText("site", lang).brand };
+  const v: Record<string, string> = { name: String(c.fullName ?? "").split(/\s+/)[0] ?? "", order: o.ref, items, total: money(o.total, lang) ?? ui.tbd, link: `${root}/${lang}/track?${new URLSearchParams({ ref: o.ref, ...(c.phone ? { phone: String(c.phone).replace(/[^\d+]/g, "") } : {}) })}`, brand: pageText("site", lang).brand };
   // a cancelled order whose payment was rejected says why it was cancelled
   const st = isStatus(o.status) ? o.status : "new", k = KEY[st], why = st === "cancelled" && (o.paystatus === "unclear" || o.paystatus === "missing") ? "dCancelledPay" : `d${k}`;
   const details = [T(why), o.courier && `${T("courier")}: ${o.courier}`, o.tracking && `${T("tracking")}: ${o.tracking}`, o.link, o.note].filter(Boolean).join("\n");

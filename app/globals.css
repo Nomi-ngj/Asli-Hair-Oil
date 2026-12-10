@@ -12,7 +12,7 @@ html.lenis, html.lenis body { height: auto; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @layer components {
   .wrap { @apply max-w-7xl mx-auto px-gutter-lg lg:px-page-margin; }
-  .kick { @apply font-label text-label-md uppercase tracking-widest text-light-tertiary; }
+  .kick { @apply font-label text-label-md uppercase tracking-widest text-light-on-surface-variant; }
   .kick-gold { @apply font-label text-label-md uppercase tracking-widest text-light-secondary; }
   .h2 { @apply font-headline text-headline-lg-mobile lg:text-headline-lg text-light-on-surface text-balance; }
   .d2 { @apply font-display text-display-md-mobile lg:text-display-md text-balance; }
@@ -34,7 +34,6 @@ html.lenis, html.lenis body { height: auto; }
   .field[aria-invalid="true"] { @apply border-light-error ring-1 ring-light-error; }
   .page-title { @apply font-display; font-weight: 500; font-size: calc(clamp(34px, 4.6vw, 60px) * var(--text-scale, 1)); line-height: calc(1.08 * var(--lh, 1)); letter-spacing: -0.01em; }
   .chip { @apply inline-block rounded-full bg-light-secondary text-light-on-secondary px-4 py-1.5 font-label text-label-md; }
-  #main .kick::before { content: ""; display: inline-block; width: 26px; height: 2px; margin-inline-end: 10px; vertical-align: middle; background: rgb(var(--c-light-secondary)); }
   .arch { border-radius: 230px 230px 14px 14px; box-shadow: 0 0 0 2px rgb(var(--c-light-secondary)), 0 0 0 11px rgb(var(--c-light-secondary) / 0.18), 0 30px 60px rgb(0 0 0 / 0.4); }
 }
 /* Gentle movement, on the website only. Off for people who ask for less motion. */
@@ -48,3 +47,5 @@ html.lenis, html.lenis body { height: auto; }
 }
 
 html[data-review] [data-wa-float] { display: none; }
+/* Phones: lift the WhatsApp button above the product page's Add to Cart bar while the bar is showing. */
+@media (max-width: 1023px) { body:has([data-buybar="on"]) [data-wa-float] { bottom: 5.5rem; } }

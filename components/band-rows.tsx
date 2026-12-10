@@ -1,0 +1,13 @@
+"use client";
+import { useState } from "react";
+// Shipping page: the fee rows. Each row can have a price per km: the fee is then filled in as km x price (and can still be changed).
+type Row = { km: string; rate: string; fee: string };
+const calc = (km: string, rate: string) => { const k = Number(km), r = Number(rate); return km && rate && Number.isFinite(k) && Number.isFinite(r) ? String(Math.round(k * r)) : null; };
+export function BandRows({ bands, cur }: { bands: ({ km: number; fee: number; rate?: number | null } | null)[]; cur: string }) {
+  const [rows, setRows] = useState<Row[]>(bands.map((b) => ({ km: b ? String(b.km) : "", rate: b?.rate != null ? String(b.rate) : "", fee: b ? String(b.fee) : "" })));
+  const set = (i: number, k: keyof Row, v: string) => setRows((rs) => rs.map((r, j) => { if (j !== i) return r; const n = { ...r, [k]: v }; if (k !== "fee") { const f = calc(n.km, n.rate); if (f !== null) n.fee = f; } return n; }));
+  // rows with a distance go in order, shortest first; empty rows stay at the bottom
+  const sort = () => setRows((rs) => [...rs.filter((r) => r.km !== "").sort((x, y) => Number(x.km) - Number(y.km)), ...rs.filter((r) => r.km === "")]);
+  const [all, setAll] = useState(""); const fill = () => { if (!all) return; setRows((rs) => rs.map((r) => (r.km ? { ...r, rate: all, fee: calc(r.km, all) ?? r.fee } : r))); };
+  return <><div className="flex flex-wrap items-center gap-2 mb-2 rounded-sm bg-light-surface-container px-3 py-2"><span>General price per km: {cur}</span><input aria-label="General price per km" type="number" min={0} step="0.01" value={all} onChange={(e) => setAll(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); fill(); } }} className="field w-28" /><button type="button" onClick={fill} disabled={!all} className="btn2 !py-2">Put in every row</button><span className="text-body-sm">Then change any row on its own. Rows go in order of km by themselves. Press Save to keep the fees.</span></div>{rows.map((r, i) => <div key={i} className="flex flex-wrap items-center gap-2"><span>Up to</span><input name="km" aria-label={`Row ${i + 1}: distance in km`} type="number" min={0} step="1" value={r.km} onChange={(e) => set(i, "km", e.target.value)} onBlur={sort} className="field w-28" /><span>km × {cur}</span><input name="rate" aria-label={`Row ${i + 1}: price per km`} type="number" min={0} step="0.01" value={r.rate} onChange={(e) => set(i, "rate", e.target.value)} placeholder="per km" className="field w-28" /><span>per km = {cur}</span><input name="fee" aria-label={`Row ${i + 1}: fee`} type="number" min={0} step="0.01" value={r.fee} onChange={(e) => set(i, "fee", e.target.value)} className="field w-28" /></div>)}</>;
+}

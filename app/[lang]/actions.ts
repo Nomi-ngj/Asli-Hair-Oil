@@ -1,6 +1,6 @@
 "use server";
 import crypto from "node:crypto";
-import { db } from "@/lib/db"; import { items, languages, defaultLang } from "@/lib/content"; import { feeFor } from "@/lib/shipping"; import { limited } from "@/lib/limit"; import { bundles } from "@/lib/packs"; import { findCode, discountOf, type Rule, type CodeError } from "@/lib/coupons"; import { moveStock } from "@/lib/stock"; import { digits, isStatus, type History, type Status } from "@/lib/orders"; import { phoneWith, prettyWith } from "@/lib/phone"; import { allCountries, countryName, dialOf, DEFAULT_DIAL } from "@/lib/places"; import { clean } from "@/lib/analytics"; import { saveProof, dropProof, proofsOf } from "@/lib/proofs"; import { isPay, PAY_NAMES, type PayStatus } from "@/lib/pay";
+import { db } from "@/lib/db"; import { items, languages, defaultLang } from "@/lib/content"; import { feeFor } from "@/lib/shipping"; import { limited, waitFor, failed } from "@/lib/limit"; import { bundles } from "@/lib/packs"; import { findCode, discountOf, type Rule, type CodeError } from "@/lib/coupons"; import { moveStock } from "@/lib/stock"; import { digits, isStatus, type History, type Status } from "@/lib/orders"; import { phoneWith, prettyWith } from "@/lib/phone"; import { allCountries, countryName, dialOf, DEFAULT_DIAL } from "@/lib/places"; import { clean } from "@/lib/analytics"; import { saveProof, dropProof, proofsOf } from "@/lib/proofs"; import { isPay, PAY_NAMES, type PayStatus } from "@/lib/pay";
 const s = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 export async function sendMessage(f: Record<string, string>): Promise<{ ok?: boolean; error?: string }> {
@@ -50,14 +50,17 @@ export async function placeOrder(langIn: string, cart: { id: number; pack?: numb
   return { ref };
 }
 
-export type Tracked = { ref: string; created: string; updated: string; status: Status; history: History; courier: string; tracking: string; link: string; note: string; lines: { name: string; size: string; pack: number; qty: number }[]; total: number | null; city: string; pay: PayStatus | null; payment: string };
+export type Tracked = { ref: string; created: string; updated: string; status: Status; history: History; courier: string; tracking: string; link: string; note: string; lines: { name: string; size: string; pack: number; qty: number }[]; total: number | null; city: string; pay: PayStatus | null; payment: string; payAt: string };
 // Order number plus the phone number used at checkout, so nobody can look up someone else's order by guessing numbers.
-export async function trackOrder(refIn: string, phoneIn: string): Promise<{ order?: Tracked; error?: string }> {
-  if (await limited("track", 20)) return { error: "many" };
-  const o = findOrder(refIn, phoneIn); if (!o) return { error: "none" }; const c = JSON.parse(o.customer);
+export async function trackOrder(refIn: string, phoneIn: string): Promise<{ order?: Tracked; error?: string; wait?: number }> {
+  // Only wrong number/phone tries count (20 per 10 minutes), so reloading or refreshing your own order never locks you out.
+  const wait = await waitFor("trackfail", 20); if (wait) return { error: "many", wait };
+  const o = findOrder(refIn, phoneIn); if (!o) { await failed("trackfail"); return { error: "none" }; } const c = JSON.parse(o.customer);
   const history = (JSON.parse(o.history || "[]") as History).filter((h) => isStatus(h?.status));
   return { order: { ref: o.ref, created: o.created, updated: o.updated || o.created, status: isStatus(o.status) ? o.status : "new", history, courier: o.courier ?? "", tracking: o.tracking ?? "", link: o.link ?? "", note: o.note ?? "", city: String(c.city ?? ""),
-    lines: (JSON.parse(o.lines) as any[]).map((l) => ({ name: String(l.name), size: String(l.size ?? ""), pack: Number(l.pack ?? 1), qty: Number(l.qty) })), total: o.total, pay: isPay(o.paystatus) ? o.paystatus : null, payment: String(o.payment ?? "") } };
+    lines: (JSON.parse(o.lines) as any[]).map((l) => ({ name: String(l.name), size: String(l.size ?? ""), pack: Number(l.pack ?? 1), qty: Number(l.qty) })), total: o.total, pay: isPay(o.paystatus) ? o.paystatus : null, payment: String(o.payment ?? ""),
+    // when the payment was marked received in admin (from the order's change log)
+    payAt: o.paystatus === "verified" ? String(((JSON.parse(o.changes || "[]") as { at?: string; field?: string; to?: string }[]).filter((c) => c?.field === "Payment" && c?.to === PAY_NAMES.verified).pop()?.at) ?? "") : "" } };
 }
 // The order with this number, if the phone number (or WhatsApp number) used at checkout matches.
 function findOrder(refIn: string, phoneIn: string) {

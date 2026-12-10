@@ -1,7 +1,7 @@
 "use server";
 import crypto from "node:crypto"; import fs from "node:fs/promises"; import path from "node:path"; import sharp from "sharp"; import { PINS } from "@/lib/pins";
 import { redirect } from "next/navigation"; import { revalidatePath } from "next/cache";
-import { db, UPLOADS } from "@/lib/db"; import { moveStock, writeStock } from "@/lib/stock"; import { stockOf } from "@/lib/packs"; import { norm } from "@/lib/discount"; import { checkPassword, endSession, hasAdmin, hashPassword, requireAdmin, startSession } from "@/lib/auth";
+import { db, UPLOADS } from "@/lib/db"; import { moveStock, writeStock } from "@/lib/stock"; import { stockOf } from "@/lib/packs"; import { norm } from "@/lib/discount"; import { checkPassword, endSession, hasAdmin, hashPassword, requireAdmin, requireSuper, startSession } from "@/lib/auth";
 import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
 const str = (f: FormData, k: string, max = 20000) => { const v = f.get(k); return typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, max) : ""; };
 const done = (url: string, msg = "Saved", bad = false): never => { revalidatePath("/", "layout"); redirect(`${url}${url.includes("?") ? "&" : "?"}${bad ? "error" : "ok"}=${encodeURIComponent(msg)}`); };
@@ -37,10 +37,20 @@ export async function changePassword(f: FormData) {
   db().prepare("update admins set hash=? where id=?").run(hashPassword(p), me.id); db().prepare("delete from sessions where admin_id=?").run(me.id); await startSession(me.id); done("/admin/account", "Password changed");
 }
 export async function savePage(f: FormData) {
-  await requireAdmin(); const page = str(f, "page"); if (!PAGES[page]) return; const lang = langOf(f);
-  db().transaction(() => { for (const x of PAGES[page].fields) { const k = `page.${page}.${x.name}`; if (!f.has(x.name)) continue; const v = str(f, x.name);
-    if (x.i18n) saveText(k, lang, v, x.def); else if (x.kind === "image") { const m = mediaId(v); if (m) setting(k, String(m)); } else if (x.kind === "number") setting(k, num(v) === null ? "" : String(num(v))); else setting(k, v); } })();
-  done(`/admin/pages/${page}?lang=${lang}`);
+  await requireAdmin(); const page = str(f, "page"); if (!PAGES[page]) return; const lang = langOf(f); const back = `/admin/pages/${page}?lang=${lang}`;
+  // Pictures uploaded right on this page: stored first, then added to Pictures in the same save.
+  const ups: Record<string, string> = {};
+  for (const x of PAGES[page].fields) if (x.kind === "image") { const up = f.get(`${x.name}__file`); if (up instanceof File && up.size) { const name = await storeImage(up); if (!name) done(back, `${x.label}: ${BADIMG}`, true); ups[x.name] = name!; } }
+  db().transaction(() => { for (const x of PAGES[page].fields) { const k = `page.${page}.${x.name}`; if (!f.has(x.name) && !ups[x.name]) continue; const v = str(f, x.name);
+    if (x.i18n) saveText(k, lang, v, x.def);
+    else if (x.kind === "image") {
+      if (ups[x.name]) { // a new upload: named after the page and the spot, and it keeps the old picture's description in every language
+        const old = mediaId(v) ?? (db().prepare("select id from media where key=?").get(x.def) as { id: number } | undefined)?.id; const id = Number(db().prepare("insert into media(label,file) values(?,?)").run(`${PAGES[page].label}: ${x.label}`.slice(0, 120), ups[x.name]).lastInsertRowid);
+        if (old) { const d = defaultLang().code, was = db().prepare("select label from media where id=?").get(old) as { label: string }; db().prepare("insert or ignore into texts(key,lang,value) values(?,?,?)").run(`media.${id}.alt`, d, text(`media.${old}.alt`, d, was.label)); db().prepare("insert or ignore into texts(key,lang,value) select ?, lang, value from texts where key=?").run(`media.${id}.alt`, `media.${old}.alt`); } else { const d = defaultLang().code; db().prepare("insert or ignore into texts(key,lang,value) values(?,?,?)").run(`media.${id}.alt`, d, text("page.site.brand", d, "ASLI Naturals")); db().prepare("insert or ignore into texts(key,lang,value) select ?, lang, value from texts where key='page.site.brand'").run(`media.${id}.alt`); } // a spot that had no picture: described with the brand name, in every language
+        setting(k, String(id));
+      } else { const m = mediaId(v); if (m) setting(k, String(m)); else if (!x.def) db().prepare("delete from settings where key=?").run(k); } // empty: only pictures that may be left empty
+    } else if (x.kind === "number") setting(k, num(v) === null ? "" : String(num(v))); else setting(k, v); } })();
+  done(back);
 }
 // Ad and statistics tags. Each is checked against its usual format, so nothing else can be put on the site.
 export async function saveAnalytics(f: FormData) {
@@ -58,12 +68,12 @@ export async function saveSeo(f: FormData) {
 const badShip = (m: string) => done("/admin/shipping", m, true);
 export async function saveShipping(f: FormData) {
   await requireAdmin(); const from = str(f, "from"); if (from && !cities().some((c) => c.name === from)) badShip("Choose a city from the list.");
-  const kms = f.getAll("km").map((v) => String(v).trim()), fees = f.getAll("fee").map((v) => String(v).trim()); const bands: { km: number; fee: number }[] = [];
-  kms.forEach((k, i) => { const fee = fees[i] ?? ""; if (!k && !fee) return; const a = num(k), b = num(fee); if (a === null || b === null) return badShip("Each row needs both a distance and a fee."); bands.push({ km: a, fee: b }); });
+  const kms = f.getAll("km").map((v) => String(v).trim()), fees = f.getAll("fee").map((v) => String(v).trim()), rates = f.getAll("rate").map((v) => String(v).trim()); const bands: { km: number; fee: number; rate?: number }[] = [];
+  kms.forEach((k, i) => { const fee = fees[i] ?? ""; if (!k && !fee) return; const a = num(k), b = num(fee); if (a === null || b === null) return badShip("Each row needs both a distance and a fee."); const r = num(rates[i] ?? ""); bands.push(r === null ? { km: a, fee: b } : { km: a, fee: b, rate: r }); });
   if (new Set(bands.map((b) => b.km)).size !== bands.length) badShip("Two rows have the same distance.");
-  for (const k of ["beyond", "freeFrom", "flat", "freeBottles"]) if (str(f, k) && num(str(f, k)) === null) badShip("Enter numbers of 0 or more.");
-  const mode = str(f, "mode") === "flat" ? "flat" : "distance"; if (mode === "flat" && num(str(f, "flat")) === null) badShip("Enter the flat fee.");
-  const fb = num(str(f, "freeBottles")); setting("shipping", JSON.stringify({ from, address: str(f, "address", 300), mode, flat: num(str(f, "flat")), bands: bands.sort((a, b) => a.km - b.km), beyond: num(str(f, "beyond")), freeFrom: num(str(f, "freeFrom")), freeBottles: fb === null || fb < 1 ? null : Math.round(fb) })); done("/admin/shipping");
+  for (const k of ["beyond", "freeFrom", "flat", "freeBottles", "perKm", "minFee"]) if (str(f, k) && num(str(f, k)) === null) badShip("Enter numbers of 0 or more.");
+  const mode = str(f, "mode") === "flat" ? "flat" : str(f, "mode") === "perkm" ? "perkm" : "distance"; if (mode === "flat" && num(str(f, "flat")) === null) badShip("Enter the flat fee."); if (mode === "perkm" && !num(str(f, "perKm"))) badShip("Enter the price per km.");
+  const fb = num(str(f, "freeBottles")); setting("shipping", JSON.stringify({ from, address: str(f, "address", 300), mode, flat: num(str(f, "flat")), perKm: num(str(f, "perKm")), minFee: num(str(f, "minFee")), bands: bands.sort((a, b) => a.km - b.km), beyond: num(str(f, "beyond")), freeFrom: num(str(f, "freeFrom")), freeBottles: fb === null || fb < 1 ? null : Math.round(fb) })); done("/admin/shipping");
 }
 export async function saveItem(f: FormData) {
   await requireAdmin(); const type = str(f, "type"), T = Object.hasOwn(ITEM_TYPES, type) ? ITEM_TYPES[type] : null; if (!T) return; const lang = langOf(f); let id = Number(str(f, "id")) || 0; const back = `/admin/items/${type}/${id || "new"}`; const dropFiles: string[] = [];
@@ -75,6 +85,7 @@ export async function saveItem(f: FormData) {
     else if (x.kind === "packs") { let rows: unknown; try { rows = JSON.parse(v || "[]"); } catch { rows = null; } if (!Array.isArray(rows) || rows.length > 10) done(back, `${x.label}: something went wrong. Try again.`, true); const list = bundles(rows); if (list.length !== (rows as unknown[]).length) done(back, `${x.label}: each pack needs 2 to ${MAX_PACK} bottles, a price of 0 or more, and a different number of bottles.`, true); data[x.name] = list; }
     else if (x.kind === "audio" || x.kind === "video") { const video = x.kind === "video"; const old = typeof data[x.name] === "string" ? data[x.name] as string : ""; const up = f.get(`${x.name}__file`); let next = v === old ? old : ""; if (up instanceof File && up.size) { const name = video ? await storeVideo(up) : await storeAudio(up); if (!name) done(back, video ? BADVIDEO : BADAUDIO, true); next = name!; } if (old && old !== next) dropFiles.push(old); data[x.name] = next; }
     else if (x.kind === "images") data[x.name] = v.split(",").map(mediaId).filter(Boolean); else if (x.name === "category") data[x.name] = Number(v); else if (x.name === "sizeId") { if (!items("size", defaultLang().code, true).some((s) => String(s.id) === v)) done(back, "Size: choose a size from the list. You can add sizes under Product sizes.", true); data[x.name] = Number(v); }
+    else if (x.name === "group" && type === "product") { if (!items("ptype", defaultLang().code, true).some((s) => String(s.id) === v)) done(back, "Product type: choose a type from the list. You can add types under Product types.", true); data[x.name] = Number(v); }
     else if (x.kind === "date") { if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) done(back, `${x.label}: choose a date.`, true); data[x.name] = v; }
     else if (x.kind === "url") { if (v && !/^https?:\/\/\S+$/.test(v)) done(back, "The link must start with https://", true);
       if (x.name === "videoUrl" && v) { const link = await fullVideoLink(v.slice(0, 500)); if (!link) done(back, `Video link: use a link to a video on ${VIDEO_SITES}.`, true); data[x.name] = link; } else data[x.name] = v; } else if (x.name === "slug") { const s = v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); if (!s) done(back, "Enter a web address name with English letters.", true); if ((db().prepare("select id,data from items where type=? and id!=?").all(type, id) as { data: string }[]).some((r) => JSON.parse(r.data).slug === s)) done(back, "That web address name is already used.", true); data[x.name] = s; } else data[x.name] = v; }
@@ -127,9 +138,19 @@ export async function togglePin(f: FormData) {
   db().transaction(() => { const r = db().prepare("select data from items where id=? and type=?").get(id, type) as { data: string } | undefined; if (r) db().prepare("update items set data=? where id=?").run(JSON.stringify({ ...JSON.parse(r.data), [p.field]: !on }), id); }).immediate();
   done(back, on ? p.okOff : p.okOn);
 }
+// Show a hidden product on the site as "Coming soon" (a card with a badge that cannot be bought), or stop that, straight from the Products list.
+export async function toggleSoon(f: FormData) {
+  await requireAdmin(); const id = Number(str(f, "id")), on = str(f, "on") === "1", back = `/admin/items/product${["soon", "hidden"].includes(str(f, "back")) ? `?show=${str(f, "back")}` : ""}`;
+  const r = db().prepare("select data,published from items where id=? and type='product'").get(id) as { data: string; published: number } | undefined;
+  if (!r) done(back, "Product not found", true);
+  if (r!.published && !on) done(back, "Only hidden products can be Coming soon. Press Hide first.", true);
+  db().prepare("update items set data=? where id=?").run(JSON.stringify({ ...JSON.parse(r!.data), comingSoon: !on }), id);
+  done(back, on ? "No longer shown as Coming soon" : "Shown on the site as Coming soon. It cannot be bought until you press Show.");
+}
 export async function deleteItem(f: FormData) {
-  await requireAdmin(); const type = str(f, "type"), id = Number(str(f, "id"));
+  const type = str(f, "type"), id = Number(str(f, "id")); await requireSuper(`/admin/items/${encodeURIComponent(type)}`);
   if (type === "size" && (db().prepare("select data from items where type='product'").all() as { data: string }[]).some((r) => Number(JSON.parse(r.data).sizeId) === id)) done(`/admin/items/${type}`, "Some products use this size. Choose another size for them first.", true);
+  if (type === "ptype" && (db().prepare("select data from items where type='product'").all() as { data: string }[]).some((r) => Number(JSON.parse(r.data).group) === id)) done(`/admin/items/${type}`, "Some products have this type. Choose another type for them first.", true);
   if (type === "category" && (db().prepare("select data from items where type='ingredient'").all() as { data: string }[]).some((r) => Number(JSON.parse(r.data).category) === id)) done(`/admin/items/${type}`, "Move or delete the ingredients in this category first.", true);
   const row = db().prepare("select data from items where id=? and type=?").get(id, type) as { data: string } | undefined;
   db().transaction(() => { if (db().prepare("delete from items where id=? and type=?").run(id, type).changes) db().prepare("delete from texts where key like ?").run(`item.${id}.%`); })();
@@ -182,7 +203,7 @@ export async function describeMedia(f: FormData) {
   await requireAdmin(); const id = Number(str(f, "id")), lang = langOf(f); if (!mediaId(String(id))) return; db().prepare("update media set label=? where id=?").run(str(f, "label", 100) || "Picture", id); saveText(`media.${id}.alt`, lang, str(f, "alt", 300)); done(`/admin/media?lang=${lang}`);
 }
 export async function deleteMedia(f: FormData) {
-  await requireAdmin(); const m = db().prepare("select * from media where id=?").get(Number(str(f, "id"))) as Media | undefined; if (!m || m.default_file) return;
+  await requireSuper("/admin/media"); const m = db().prepare("select * from media where id=?").get(Number(str(f, "id"))) as Media | undefined; if (!m || m.default_file) return;
   const used = (db().prepare("select data from items").all() as { data: string }[]).some((r) => { const d = JSON.parse(r.data); return d.image === m.id || d.homeImage === m.id || d.images?.includes(m.id); }) || (db().prepare("select value from settings where key like 'page.%Image%' or key like 'page.%image%'").all() as { value: string }[]).some((s) => s.value === String(m.id));
   if (used) done("/admin/media", "This picture is in use. Choose another picture there first.", true); db().prepare("delete from media where id=?").run(m.id); db().prepare("delete from texts where key like ?").run(`media.${m.id}.%`); await drop(m.file); done("/admin/media", "Deleted");
 }
@@ -191,7 +212,7 @@ export async function saveTheme(f: FormData) {
   const names = fontNames(); const fonts: Record<string, string> = {}; for (const k of ["heading", "body", "mono"]) { const v = str(f, "f-" + k); if (names.includes(v)) fonts[k] = v; }
   const scale = Math.min(130, Math.max(85, Number(str(f, "scale")) || 100)); setting("theme", JSON.stringify({ colors, fonts, scale })); done("/admin/theme", "Theme saved. The site uses it now.");
 }
-export async function resetTheme() { await requireAdmin(); db().prepare("delete from settings where key='theme'").run(); done("/admin/theme", "Design defaults are back"); }
+export async function resetTheme() { await requireSuper("/admin/theme", "Only a super admin can reset the design."); db().prepare("delete from settings where key='theme'").run(); done("/admin/theme", "Design defaults are back"); }
 export async function addFont(f: FormData) {
   await requireAdmin(); const file = f.get("file"); const name = str(f, "name", 40).replace(/[^a-zA-Z0-9 -]/g, "").trim(); if (!name || !(file instanceof File) || !file.size || file.size > 5e6) return done("/admin/theme", "Give the font a name and choose a file under 5 MB.", true);
   const b = Buffer.from(await file.arrayBuffer()); const sig = b.subarray(0, 4).toString("latin1"); const ext = sig === "wOF2" ? "woff2" : sig === "wOFF" ? "woff" : sig === "OTTO" ? "otf" : sig === "\0\x01\0\0" || sig === "true" ? "ttf" : ""; if (!ext) return done("/admin/theme", "That is not a font file (woff2, woff, ttf or otf).", true);
@@ -226,37 +247,41 @@ export async function toggleLanguage(f: FormData) {
   db().prepare("update languages set enabled=1 where code=?").run(code); done(back, `${l.name} is on. Visitors can choose it now.`);
 }
 export async function deleteLanguage(f: FormData) {
-  await requireAdmin(); const code = str(f, "code"); const l = languages().find((x) => x.code === code); if (!l || l.is_default || code === "en") return done("/admin/languages", "English and the default language cannot be deleted. You can hide English.", true);
+  await requireSuper("/admin/languages"); const code = str(f, "code"); const l = languages().find((x) => x.code === code); if (!l || l.is_default || code === "en") return done("/admin/languages", "English and the default language cannot be deleted. You can hide English.", true);
   db().transaction(() => { db().prepare("delete from texts where lang=?").run(code); db().prepare("delete from languages where code=?").run(code); })(); done("/admin/languages", "Deleted");
 }
 export async function saveTranslations(f: FormData) {
   await requireAdmin(); const lang = langOf(f); const group = str(f, "group") === "missing" ? "missing" : Number(str(f, "group")) || 0; db().transaction(() => { for (const [k, v] of f.entries()) if (k.startsWith("t:") && typeof v === "string" && /^t:(page|item|media)\.[\w.-]+$/.test(k)) { const key = k.slice(2); const m = key.match(/^page\.(\w+)\.(\w+)$/); saveText(key, lang, v.replace(/\r\n/g, "\n").trim().slice(0, 20000), m ? PAGES[m[1]]?.fields.find((x) => x.name === m[2])?.def : ""); } })(); done(`/admin/translations?lang=${lang}&group=${group}`);
 }
 // Status, courier details and a note. Customers see all of these on the tracking page.
+// Where to go after saving an order: back to the list (with its search and filters) or to the order's own page.
+const orderBack = (f: FormData) => { const b = str(f, "back", 1000); return /^\/admin\/orders(\/\d+)?(\?[^#]*)?$/.test(b) ? b : "/admin/orders"; };
 export async function setOrder(f: FormData) {
-  await requireAdmin(); const id = Number(str(f, "id")); const o = db().prepare("select status,history,ref,lines from orders where id=?").get(id) as { status: string; history: string; ref: string; lines: string } | undefined; if (!o) return done("/admin/orders", "That order no longer exists.", true);
-  const s = str(f, "status"); if (!isStatus(s)) return done("/admin/orders", "Choose a status.", true); const link = str(f, "link", 500); if (link && !/^https?:\/\/\S+$/.test(link)) done("/admin/orders", "The courier link must start with https://", true);
+  await requireAdmin(); const to = orderBack(f); const id = Number(str(f, "id")); const o = db().prepare("select status,history,ref,lines,courier,tracking,link,note from orders where id=?").get(id) as { status: string; history: string; ref: string; lines: string; courier: string | null; tracking: string | null; link: string | null; note: string | null } | undefined; if (!o) return done(to, "That order no longer exists.", true);
+  // "quick": only the status changes (the dropdown on the orders list); courier, tracking and note stay as they are.
+  const quick = !!str(f, "quick"); if (quick) for (const k of ["courier", "tracking", "link", "note"] as const) f.set(k, o[k] ?? "");
+  const s = str(f, "status"); if (!isStatus(s)) return done(to, "Choose a status.", true); const link = str(f, "link", 500); if (link && !/^https?:\/\/\S+$/.test(link)) done(to, "The courier link must start with https://", true);
   const now = new Date().toISOString().slice(0, 19).replace("T", " "); const history = JSON.parse(o.history || "[]") as { status: string; at: string }[]; if (s !== o.status) history.push({ status: s, at: now });
   // Cancelling puts the bottles back in stock; un-cancelling takes them off again.
   const lines = JSON.parse(o.lines) as { id: number; qty: number; pack?: number }[]; const back = s === "cancelled" && o.status !== "cancelled" ? 1 : o.status === "cancelled" && s !== "cancelled" ? -1 : 0;
   const ok = db().transaction(() => { if (back && !moveStock(lines, back, back > 0 ? "cancel" : "uncancel", o.ref)) return false; db().prepare("update orders set status=?,courier=?,tracking=?,link=?,note=?,history=?,updated=? where id=?").run(s, str(f, "courier", 80), str(f, "tracking", 80), link, str(f, "note", 1000), JSON.stringify(history), now, id); return true; }).immediate();
-  if (!ok) return done("/admin/orders", `${o.ref}: there is not enough stock to bring this order back. Add stock to the product first.`, true);
-  done("/admin/orders", `${o.ref} saved${back > 0 ? ". Its bottles are back in stock" : back < 0 ? ". Its bottles were taken off the stock again" : ""}`);
+  if (!ok) return done(to, `${o.ref}: there is not enough stock to bring this order back. Add stock to the product first.`, true);
+  done(to, `${o.ref} saved${back > 0 ? ". Its bottles are back in stock" : back < 0 ? ". Its bottles were taken off the stock again" : ""}`);
 }
 // Payment of an order paid by transfer: you checked the screenshot. Each change is kept in the order's list of changes.
 export async function setPayment(f: FormData) {
-  await requireAdmin(); const id = Number(str(f, "id")); const s = str(f, "paystatus"); const o = db().prepare("select ref,paystatus,changes from orders where id=?").get(id) as { ref: string; paystatus: string; changes: string } | undefined;
-  if (!o || !isPay(o.paystatus)) return done("/admin/orders", "That order no longer exists.", true); if (!isPay(s)) return done("/admin/orders", "Choose a payment status.", true); if (s === o.paystatus) return done("/admin/orders", `${o.ref}: nothing changed.`);
+  await requireAdmin(); const back = orderBack(f); const id = Number(str(f, "id")); const s = str(f, "paystatus"); const o = db().prepare("select ref,paystatus,changes from orders where id=?").get(id) as { ref: string; paystatus: string; changes: string } | undefined;
+  if (!o || !isPay(o.paystatus)) return done(back, "That order no longer exists.", true); if (!isPay(s)) return done(back, "Choose a payment status.", true); if (s === o.paystatus) return done(back, `${o.ref}: nothing changed.`);
   const now = new Date().toISOString().slice(0, 19).replace("T", " "); const changes = JSON.parse(o.changes || "[]"); changes.push({ at: now, field: "Payment", from: PAY_NAMES[o.paystatus], to: PAY_NAMES[s] });
   db().prepare("update orders set paystatus=?,changes=?,updated=? where id=?").run(s, JSON.stringify(changes), now, id);
-  done("/admin/orders", `${o.ref}: ${PAY_NAMES[s].toLowerCase()}.${s === "verified" || s === "unclear" || s === "missing" ? " Send the WhatsApp message below to let the customer know." : ""}`);
+  done(back, `${o.ref}: ${PAY_NAMES[s].toLowerCase()}.${s === "verified" || s === "unclear" || s === "missing" ? " Send the WhatsApp message to let the customer know." : ""}`);
 }
 export async function setMessage(f: FormData) { await requireAdmin(); db().prepare("update messages set done=1-done where id=?").run(Number(str(f, "id"))); done("/admin/messages"); }
 
 // Customer details of an order. Every change is kept with its time and the old and new value.
 const FIELDS: [string, string, number][] = [["fullName", "Name", 200], ["phone", "Phone", 40], ["email", "Email", 200], ["city", "City", 200], ["area", "Area", 100], ["address", "Street address", 400], ["postalCode", "Postal code", 20], ["whatsapp", "WhatsApp", 40], ["adminNote", "Private note", 1000]];
 export async function editOrder(f: FormData) {
-  await requireAdmin(); const id = Number(str(f, "id")); const back = "/admin/orders"; const o = db().prepare("select * from orders where id=?").get(id) as Record<string, any> | undefined; if (!o) return done(back, "That order no longer exists.", true);
+  await requireAdmin(); const id = Number(str(f, "id")); const back = orderBack(f); const o = db().prepare("select * from orders where id=?").get(id) as Record<string, any> | undefined; if (!o) return done(back, "That order no longer exists.", true);
   const c = JSON.parse(o.customer); const next: Record<string, string> = {};
   for (const [k, , max] of FIELDS) next[k] = str(f, k, max);
   for (const k of ["fullName", "phone", "email", "city", "area", "address", "postalCode"]) if (!next[k]) return done(back, `${o.ref}: ${FIELDS.find((x) => x[0] === k)![1]} cannot be empty.`, true);

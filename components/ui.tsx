@@ -1,7 +1,7 @@
 import Image from "next/image";
 import type { Img } from "@/lib/content";
 export function Leaf({ className = "w-5 h-5 text-light-secondary shrink-0" }: { className?: string }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 21V9" /><path d="M12 14C9.5 14 7 12 7 9.5C9.5 9.5 12 11.5 12 14Z" /><path d="M12 11C14.5 11 17 9 17 6.5C14.5 6.5 12 8.5 12 11Z" /></svg>;
+  return <svg className={`leaf ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 21V9" /><path d="M12 14C9.5 14 7 12 7 9.5C9.5 9.5 12 11.5 12 14Z" /><path d="M12 11C14.5 11 17 9 17 6.5C14.5 6.5 12 8.5 12 11Z" /></svg>;
 }
 export function Pic({ img, className = "", sizes = "(min-width:1024px) 50vw, 100vw", priority, zoom }: { img: Img; className?: string; sizes?: string; priority?: boolean; zoom?: boolean }) {
   return <div className={`relative w-full overflow-hidden rounded-sm bg-light-surface-container ${className}`}>{img && <Image src={img.src} alt={img.alt} fill sizes={sizes} preload={priority} className={`object-cover ${zoom ? "transition-transform duration-surface-enter group-hover:scale-105" : ""}`} />}</div>;

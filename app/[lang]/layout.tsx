@@ -1,20 +1,20 @@
 import "../globals.css";
 import { notFound } from "next/navigation"; import Link from "next/link";
 import { defaultLang, items, languages, pageText } from "@/lib/content"; import { themeCss } from "@/lib/theme"; import { fontClass } from "@/lib/fonts"; import { currentAdmin } from "@/lib/auth";
-import { base, Json } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui"; import { Motion } from "@/components/motion"; import { phoneNumber } from "@/lib/phone"; import { MessageCircle } from "lucide-react"; import { Analytics } from "@/components/analytics"; import { tags } from "@/lib/analytics";
+import { base, Json, logoCss, logoUrl } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui"; import { Motion } from "@/components/motion"; import { phoneNumber } from "@/lib/phone"; import { MessageCircle } from "lucide-react"; import { Analytics } from "@/components/analytics"; import { tags } from "@/lib/analytics";
 export const dynamic = "force-dynamic";
-export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }) { const { lang } = await params; const l = languages().some((x) => x.code === lang) ? lang : defaultLang().code; const t = pageText("home", l); return { metadataBase: new URL(await base()), title: t.seo, description: t.seoDesc }; }
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }) { const { lang } = await params; const l = languages().some((x) => x.code === lang) ? lang : defaultLang().code; const t = pageText("home", l); return { metadataBase: new URL(await base()), title: t.seo, description: t.seoDesc, icons: { icon: logoUrl(), apple: logoUrl() } }; }
 export default async function Layout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
   const { lang } = await params; const all = languages(); const L = all.find((l) => l.code === lang);
   const admin = !!(await currentAdmin()); if (!L || (!L.enabled && !admin)) notFound(); const tg = tags();
   const t = pageText("site", lang), ui = pageText("ui", lang), wa = pageText("whatsapp", lang), waTo = wa.chat !== "off" ? phoneNumber(wa.number) : null; const a = "font-body text-body-md opacity-90 hover:text-light-secondary transition-colors";
   const root = await base(), same = items("social", lang).map((s) => s.data.url).filter(Boolean), guides = items("guide", lang).length > 0;
-  const org = { "@graph": [{ "@type": "Organization", "@id": `${root}/#org`, name: t.brand, url: root, logo: `${root}/share/logo`, areaServed: "PK", ...(same.length ? { sameAs: same } : {}) }, { "@type": "WebSite", "@id": `${root}/#site`, name: t.brand, url: `${root}/${lang}`, inLanguage: lang, publisher: { "@id": `${root}/#org` } }] };
+  const org = { "@graph": [{ "@type": "Organization", "@id": `${root}/#org`, name: t.brand, url: root, logo: `${root}${logoUrl()}`, areaServed: "PK", ...(same.length ? { sameAs: same } : {}) }, { "@type": "WebSite", "@id": `${root}/#site`, name: t.brand, url: `${root}/${lang}`, inLanguage: lang, publisher: { "@id": `${root}/#org` } }] };
   // suppressHydrationWarning: browser extensions (Grammarly, password managers, colour pickers) add attributes to
   // <html> and <body> before React loads. It only covers these two tags' own attributes, nothing inside them.
-  return <html lang={lang} dir={L.dir} className={fontClass} suppressHydrationWarning><head><style dangerouslySetInnerHTML={{ __html: themeCss(L) }} /></head>
+  return <html lang={lang} dir={L.dir} className={fontClass} suppressHydrationWarning><head><style dangerouslySetInnerHTML={{ __html: themeCss(L) + logoCss() }} /></head>
     <body suppressHydrationWarning className="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary selection:text-light-on-primary min-h-screen flex flex-col">
-      <Json data={org} /><Site ui={ui} lang={lang}><Motion on={t.motion !== "off"} /><Analytics off={admin} ga4={tg.ga4} meta={tg.meta} tiktok={tg.tiktok} currency="PKR" />
+      <Json data={org} /><Site ui={ui} lang={lang} wa={waTo ? waTo.slice(1) : null}><Motion on={t.motion !== "off"} /><Analytics off={admin} ga4={tg.ga4} meta={tg.meta} tiktok={tg.tiktok} currency="PKR" />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:p-3 focus:bg-light-surface">{ui.skip}</a>
         {!L.enabled && <p className="bg-light-secondary text-light-on-secondary text-center text-body-sm py-1">{ui.previewLang}</p>}
         <div className="bg-light-primary text-light-on-primary"><div className="wrap py-2 flex items-center justify-center gap-gutter-md text-center"><span className="font-label text-label-sm uppercase tracking-widest text-light-secondary">{t.announce}</span><span className="hidden sm:inline font-body text-body-sm opacity-90">· {t.announce2}</span></div></div>
@@ -29,6 +29,6 @@ export default async function Layout({ children, params }: { children: React.Rea
           </div>
           <div className="pt-gutter-lg flex flex-col sm:flex-row items-center justify-between gap-gutter-md text-center"><span className="font-body text-body-sm opacity-80">{t.copyright}</span><span className="font-mono text-mono-sm text-light-secondary">{t.footNote}</span></div>
         </div></footer>
-      {waTo && <a href={`https://wa.me/${waTo.slice(1)}?text=${encodeURIComponent(wa.chatText)}`} target="_blank" rel="noopener noreferrer" aria-label={wa.chatLabel} title={wa.chatLabel} data-wa-float className="group fixed bottom-5 end-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#25D366] text-[#06301A] shadow-xl ps-3.5 pe-3.5 sm:pe-5 py-3.5 font-label text-label-md hover:bg-[#1ebe5b] transition-colors"><MessageCircle size={24} aria-hidden /><span className="hidden sm:inline">{wa.chatLabel}</span></a>}
+      {waTo && <a href={`https://wa.me/${waTo.slice(1)}?text=${encodeURIComponent(wa.chatText)}`} target="_blank" rel="noopener noreferrer" aria-label={wa.chatLabel} title={wa.chatLabel} data-wa-float className="group fixed bottom-5 end-5 z-40 inline-flex items-center gap-2 rounded-full bg-[#25D366] text-[#06301A] shadow-xl ps-3.5 pe-3.5 lg:group-hover:pe-5 py-3.5 font-label text-label-md hover:bg-[#1ebe5b] transition-colors"><MessageCircle size={24} aria-hidden /><span className="hidden lg:group-hover:inline">{wa.chatLabel}</span></a>}
       </Site></body></html>;
 }

@@ -1,6 +1,6 @@
 "use client";
-import { useRef, useState } from "react"; import Image from "next/image"; import Link from "next/link";
-import { ArrowRight, Camera, CircleDashed, ExternalLink, Newspaper, PenLine, Maximize2, MessageCircle, MessageSquare, Mic, Play, Star, Video, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react"; import Image from "next/image"; import Link from "next/link";
+import { ArrowRight, Camera, CircleDashed, ExternalLink, Newspaper, PenLine, Maximize2, MessageCircle, MessageSquare, Mic, Star, Video, X } from "lucide-react";
 import { useSite } from "./cart"; import type { Review } from "@/lib/reviews";
 const ICONS: Record<string, typeof Mic> = { message: MessageCircle, comment: MessageSquare, voice: Mic, video: Video, photo: Camera, story: CircleDashed, post: Newspaper, review: PenLine, other: MessageCircle };
 const key = (pre: string, v: string) => pre + v[0].toUpperCase() + v.slice(1);
@@ -10,18 +10,29 @@ function Stars({ n, label }: { n: number; label: string }) {
   return <span role="img" aria-label={label} className="flex gap-0.5 text-light-secondary">{[1, 2, 3, 4, 5].map((i) => <Star key={i} size={15} aria-hidden fill={i <= n ? "currentColor" : "none"} strokeWidth={1.5} className={i <= n ? "" : "opacity-40"} />)}</span>;
 }
 const sized = (src: string, w = 1080) => `/_next/image?url=${encodeURIComponent(src)}&w=${w}&q=75`;
-// A video review. Uploaded videos play here. YouTube, Instagram, TikTok and Facebook videos load only after
-// the visitor presses play, so the page stays fast and nothing is loaded from those sites before that.
+// An uploaded review video: plays by itself, muted and on a loop, while it is on screen, and pauses when it
+// scrolls away so a page with many videos stays light. Visitors can still unmute it with the controls.
+function AutoVideo({ src, poster, label }: { src: string; poster: string | null; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return; el.muted = true;
+    if (typeof IntersectionObserver === "undefined") { el.play().catch(() => {}); return; }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) el.play().catch(() => {}); else el.pause(); }, { threshold: 0.25 });
+    io.observe(el); return () => io.disconnect();
+  }, [src]);
+  return <video ref={ref} controls muted loop playsInline autoPlay preload="metadata" poster={poster ? sized(poster) : undefined} src={src} aria-label={label} className="block w-full max-h-[600px] rounded-md bg-black" />;
+}
+// A video review. Uploaded videos and YouTube, Instagram, TikTok and Facebook videos all start by themselves,
+// muted and looping where the site allows it. Embeds load only when they come near the screen.
 function VideoBox({ v, poster, label }: { v: NonNullable<Review["video"]>; poster: string | null; label: string }) {
-  const { ui } = useSite(); const [on, setOn] = useState(false);
-  if (v.kind === "file") return <video controls playsInline preload={poster ? "none" : "metadata"} poster={poster ? sized(poster) : undefined} src={v.src} aria-label={label} className="block w-full max-h-[600px] rounded-md bg-black" />;
+  const { ui } = useSite();
+  if (v.kind === "file") return <AutoVideo src={v.src} poster={poster} label={label} />;
   const pic = poster ? sized(poster) : v.thumb; const watch = ui.watchOn.replace("{site}", v.site);
   const box = `relative block w-full overflow-hidden rounded-md border border-light-outline-variant bg-light-primary ${v.tall ? "aspect-[9/16] max-h-[600px]" : "aspect-video"}`;
-  const face = <>{pic ? <img src={pic} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} className="absolute inset-0 w-full h-full object-cover" /> : <span aria-hidden className="absolute inset-0 bg-gradient-to-br from-light-primary to-light-tertiary" />}<span aria-hidden className="absolute inset-0 bg-black/25 group-hover:bg-black/10 transition-colors" /><span className="absolute inset-0 flex flex-col items-center justify-center gap-gutter-sm text-white"><span className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-light-secondary text-light-on-secondary shadow-xl transition-transform group-hover:scale-110">{v.embed ? <Play size={26} fill="currentColor" className="ms-1" aria-hidden /> : <ExternalLink size={24} aria-hidden />}</span><span className="font-label text-label-sm uppercase tracking-wider drop-shadow">{v.embed ? v.site : watch}</span></span></>;
+  const face = <>{pic ? <img src={pic} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} className="absolute inset-0 w-full h-full object-cover" /> : <span aria-hidden className="absolute inset-0 bg-gradient-to-br from-light-primary to-light-tertiary" />}<span aria-hidden className="absolute inset-0 bg-black/25 group-hover:bg-black/10 transition-colors" /><span className="absolute inset-0 flex flex-col items-center justify-center gap-gutter-sm text-white"><span className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-light-secondary text-light-on-secondary shadow-xl transition-transform group-hover:scale-110"><ExternalLink size={24} aria-hidden /></span><span className="font-label text-label-sm uppercase tracking-wider drop-shadow">{watch}</span></span></>;
   if (!v.embed) return <a href={v.url} target="_blank" rel="noopener noreferrer" aria-label={`${watch}: ${label}`} className={`group ${box}`}>{face}</a>;
   return <div className="flex flex-col gap-gutter-xs">
-    {on ? <div className={box}><iframe src={v.embed} title={label} allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="absolute inset-0 w-full h-full border-0" /></div>
-      : <button type="button" onClick={() => setOn(true)} aria-label={`${ui.playVideo}: ${label}`} className={`group ${box}`}>{face}</button>}
+    <div className={box}>{pic && <img src={pic} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} className="absolute inset-0 w-full h-full object-cover" />}<iframe src={v.embed} title={label} loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="absolute inset-0 w-full h-full border-0" /></div>
     <a href={v.url} target="_blank" rel="noopener noreferrer" className="self-end inline-flex items-center gap-1 font-label text-label-sm text-light-tertiary underline underline-offset-2">{watch}<ExternalLink size={12} aria-hidden /></a>
   </div>;
 }
