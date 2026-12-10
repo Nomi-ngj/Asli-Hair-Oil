@@ -19,7 +19,7 @@ export function FeaturedSlider({ children, label, prev, next }: { children: Reac
   const btn = "w-11 h-11 rounded-full border border-light-secondary flex items-center justify-center transition-opacity hover:bg-light-secondary hover:text-light-on-secondary disabled:opacity-30 disabled:pointer-events-none";
   return <div role="region" aria-roledescription="carousel" aria-label={label} className="flex flex-col gap-gutter-lg">
     <ul ref={track} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onDragStart={(e) => e.preventDefault()} className="flex gap-gutter-md overflow-x-auto snap-x snap-mandatory scroll-smooth overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:cursor-grab active:md:cursor-grabbing">
-      {Children.toArray(children).map((c, i, all) => <li key={i} aria-roledescription="slide" aria-label={`${i + 1} / ${all.length}`} className="shrink-0 basis-[75%] snap-start">{c}</li>)}
+      {Children.toArray(children).map((c, i, all) => <li key={i} aria-roledescription="slide" aria-label={`${i + 1} / ${all.length}`} className="shrink-0 basis-[88%] md:basis-[75%] snap-start">{c}</li>)}
     </ul>
     <div className="hidden md:flex justify-end gap-gutter-sm"><button type="button" aria-label={prev} disabled={edge.start} onClick={() => go(-1)} className={btn}><ChevronLeft size={20} className="rtl:rotate-180" /></button><button type="button" aria-label={next} disabled={edge.end} onClick={() => go(1)} className={btn}><ChevronRight size={20} className="rtl:rotate-180" /></button></div>
   </div>;
