@@ -3,6 +3,7 @@ import crypto from "node:crypto"; import fs from "node:fs/promises"; import path
 import { redirect } from "next/navigation"; import { revalidatePath } from "next/cache";
 import { db, UPLOADS } from "@/lib/db"; import { moveStock, writeStock } from "@/lib/stock"; import { stockOf } from "@/lib/packs"; import { norm } from "@/lib/discount"; import { checkPassword, endSession, hasAdmin, hashPassword, requireAdmin, requireSuper, startSession } from "@/lib/auth";
 import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
+import { tags } from "@/lib/analytics";
 const str = (f: FormData, k: string, max = 20000) => { const v = f.get(k); return typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, max) : ""; };
 const done = (url: string, msg = "Saved", bad = false): never => { revalidatePath("/", "layout"); redirect(`${url}${url.includes("?") ? "&" : "?"}${bad ? "error" : "ok"}=${encodeURIComponent(msg)}`); };
 const langOf = (f: FormData) => languages().find((l) => l.code === str(f, "lang"))?.code ?? defaultLang().code;
@@ -54,7 +55,7 @@ export async function savePage(f: FormData) {
 }
 // Ad and statistics tags. Each is checked against its usual format, so nothing else can be put on the site.
 export async function saveAnalytics(f: FormData) {
-  await requireAdmin(); const back = "/admin/analytics"; const ga4 = str(f, "ga4", 30).toUpperCase(), meta = str(f, "meta", 30).replace(/\D/g, ""), tiktok = str(f, "tiktok", 40).toUpperCase();
+  await requireAdmin(); const back = "/admin/analytics"; const ga4 = str(f, "ga4", 30).toUpperCase(), meta = f.has("meta") ? str(f, "meta", 30).replace(/\D/g, "") : tags().meta, tiktok = str(f, "tiktok", 40).toUpperCase();
   if (ga4 && !/^G-[A-Z0-9]{4,20}$/.test(ga4)) return done(back, "The Google Analytics id looks like G-ABC123XYZ.", true);
   if (meta && !/^\d{5,20}$/.test(meta)) return done(back, "The Meta Pixel id is a long number, like 123456789012345.", true);
   if (tiktok && !/^[A-Z0-9]{10,30}$/.test(tiktok)) return done(back, "The TikTok Pixel id looks like C4ABCDEF1234567890.", true);
@@ -63,7 +64,8 @@ export async function saveAnalytics(f: FormData) {
 export async function saveSeo(f: FormData) {
   await requireAdmin(); const back = "/admin/seo"; let url = str(f, "url", 200).replace(/\/+$/, ""); if (url) { try { const u = new URL(url); if (!/^https?:$/.test(u.protocol) || u.pathname !== "/" || u.search || u.hash) throw 0; url = u.origin; } catch { return done(back, "The address must look like https://your-domain.com", true); } }
   const code = (k: string) => { const v = str(f, k, 300); return (v.match(/content=["']([^"']+)/)?.[1] ?? v).replace(/[^\w.=-]/g, ""); };
-  setting("seo", JSON.stringify({ url, google: code("google"), bing: code("bing"), index: f.get("index") === "on" })); done(back);
+  const meta = str(f, "meta", 40).replace(/\s/g, ""); if (meta && !/^\d{5,20}$/.test(meta)) return done(back, "The Meta Pixel id is a long number, like 123456789012345.", true);
+  setting("seo", JSON.stringify({ url, google: code("google"), bing: code("bing"), index: f.get("index") === "on" })); setting("analytics", JSON.stringify({ ...tags(), meta })); done(back);
 }
 const badShip = (m: string) => done("/admin/shipping", m, true);
 export async function saveShipping(f: FormData) {
