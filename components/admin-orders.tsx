@@ -45,3 +45,31 @@ export function ProofViewer({ id, refNo, total, method, pay, proofs, action, bac
       </div>
     </dialog></>;
 }
+
+// Super admin only. Ticked orders on the list are sent with this form (each tick box points at it with form="…").
+// "Select all" ticks every order shown on this page. Deleting asks first, with the number of orders.
+export function BulkDelete({ formId, action, back }: { formId: string; action: Action; back: string }) {
+  const [n, setN] = useState(0); const [total, setTotal] = useState(0); const all = useRef<HTMLInputElement>(null); const [busy, setBusy] = useState(false);
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name=ids][form="${formId}"]`)];
+  useEffect(() => {
+    const count = () => { const b = boxes(), on = b.filter((x) => x.checked).length; setN(on); setTotal(b.length); if (all.current) { all.current.checked = !!b.length && on === b.length; all.current.indeterminate = on > 0 && on < b.length; } };
+    count(); document.addEventListener("change", count); return () => document.removeEventListener("change", count);
+  }, []);
+  if (!total) return null;
+  const toggle = (on: boolean) => { for (const b of boxes()) b.checked = on; document.dispatchEvent(new Event("change")); };
+  return <form id={formId} action={action} onSubmit={(e) => { if (!n || !confirm(`Delete ${n} order${n === 1 ? "" : "s"} for good?\n\nThis cannot be undone. ${n === 1 ? "The order disappears" : "They disappear"} from the orders list, Sales and Analytics, and ${n === 1 ? "its" : "their"} payment screenshots are deleted. Bottles of orders that were not shipped yet go back in stock.`)) { e.preventDefault(); return; } setBusy(true); }}
+    className="card px-4 py-3 mb-3 flex flex-wrap items-center gap-x-4 gap-y-2"><input type="hidden" name="back" value={back} />
+    <label className="flex items-center gap-2 cursor-pointer"><input ref={all} type="checkbox" onChange={(e) => toggle(e.target.checked)} className="w-5 h-5 accent-light-primary" />Select all on this page</label>
+    <span className="text-body-sm text-light-on-surface-variant">{n ? `${n} selected` : "Tick orders to delete them"}</span>
+    {n > 0 && <button type="button" onClick={() => toggle(false)} className="underline text-body-sm">Clear</button>}
+    <button disabled={!n || busy} className="ms-auto rounded-sm border border-light-error text-light-error px-4 py-1.5 font-medium disabled:opacity-40 hover:bg-light-error hover:text-white">{busy ? "Deleting…" : `Delete selected${n ? ` (${n})` : ""}`}</button>
+  </form>;
+}
+
+// Super admin only: delete one order from its details page, after a confirmation.
+export function DeleteOrder({ id, refNo, action, back }: { id: number; refNo: string; action: Action; back: string }) {
+  const [busy, setBusy] = useState(false);
+  return <form action={action} onSubmit={(e) => { if (!confirm(`Delete order ${refNo} for good?\n\nThis cannot be undone. It disappears from the orders list, Sales and Analytics, and its payment screenshots are deleted. If it was not shipped yet, its bottles go back in stock.`)) { e.preventDefault(); return; } setBusy(true); }}>
+    <input type="hidden" name="ids" value={id} /><input type="hidden" name="back" value={back} />
+    <button disabled={busy} className="rounded-sm border border-light-error text-light-error px-5 py-2.5 font-medium disabled:opacity-40 hover:bg-light-error hover:text-white">{busy ? "Deleting…" : "Delete this order"}</button></form>;
+}
