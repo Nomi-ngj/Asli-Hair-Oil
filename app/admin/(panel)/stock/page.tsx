@@ -1,6 +1,6 @@
 import Link from "next/link"; import { requireAdmin } from "@/lib/auth"; import { defaultLang, img, items } from "@/lib/content"; import { Note, one, Title, type SP } from "@/lib/admin-view"; import { available, lowOf, stockOf } from "@/lib/packs"; import { stockLog, type Why } from "@/lib/stock"; import { TickAll } from "@/components/admin"; import { saveStock } from "../../actions";
 const SHOW = { all: "All", low: "Low", out: "Out of stock", none: "Not counted" } as const;
-const WHY: Record<Why, string> = { order: "Order placed", cancel: "Order cancelled", uncancel: "Cancelled order brought back", edit: "Changed by you", bulk: "Bulk change" };
+const WHY: Record<Why, string> = { order: "Order placed", cancel: "Order cancelled", uncancel: "Cancelled order brought back", edit: "Changed by you", bulk: "Bulk change", delete: "Order deleted" };
 // Every product's stock on one page: add a new batch, set exact counts after a stock take, and see what changed and why.
 export default async function P({ searchParams }: { searchParams: SP }) {
   await requireAdmin(); const sp = await searchParams; const d = defaultLang().code; const show = (one(sp.show) ?? "") in SHOW ? one(sp.show) as keyof typeof SHOW : "all";

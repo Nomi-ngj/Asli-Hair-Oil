@@ -3,7 +3,7 @@ import "server-only";
 // Every change is written to stock_log, so the admin can see why a number went up or down.
 import { db } from "./db"; import { stockOf } from "./packs";
 type Line = { id: number; qty: number; pack?: number };
-export type Why = "order" | "cancel" | "uncancel" | "edit" | "bulk";
+export type Why = "order" | "cancel" | "uncancel" | "edit" | "bulk" | "delete";
 export const bottlesBy = (lines: Line[]) => { const m = new Map<number, number>(); for (const l of lines) m.set(l.id, (m.get(l.id) ?? 0) + l.qty * (l.pack ?? 1)); return m; };
 const row = (id: number) => db().prepare("select data from items where id=? and type='product'").get(id) as { data: string } | undefined;
 const log = (id: number, change: number, after: number, why: Why, ref = "") => db().prepare("insert into stock_log(product,change,after,why,ref) values(?,?,?,?,?)").run(id, change, after, why, ref);
