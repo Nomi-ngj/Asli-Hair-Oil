@@ -6,7 +6,7 @@
 import Script from "next/script"; import { usePathname } from "next/navigation"; import { useEffect } from "react";
 
 type Ev = "view" | "add" | "checkout" | "order";
-type Data = { product?: number; value?: number; oref?: string; qty?: number };
+type Data = { product?: number; value?: number; oref?: string; qty?: number; ids?: number[] };
 const SRC = "asli-src", VID = "asli-vid", DAY = 864e5;
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} } };
 const vid = () => { let v = store.get(VID); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set(VID, v); } return v; };
@@ -27,13 +27,14 @@ const PAID = "asli-paid", firstTime = (oref: string) => { const l: string[] = ((
 type W = { gtag?: (...a: unknown[]) => void; fbq?: (...a: unknown[]) => void; ttq?: { page: () => void; track: (e: string, d?: object) => void }; __asliOff?: boolean; __asliCur?: string };
 export function track(type: Ev, d: Data = {}) {
   const w = window as unknown as W; if (w.__asliOff) return; if (type === "order" && d.oref && !firstTime(d.oref)) return; const lang = location.pathname.split("/")[1] ?? "", cur = w.__asliCur ?? "PKR";
-  const body = JSON.stringify({ type, vid: vid(), path: location.pathname, lang, device: device(), src: source(), ...d });
+  const { ids, ...rest } = d; const body = JSON.stringify({ type, vid: vid(), path: location.pathname, lang, device: device(), src: source(), ...rest });
   if (!navigator.sendBeacon?.("/t", new Blob([body], { type: "application/json" }))) fetch("/t", { method: "POST", body, keepalive: true }).catch(() => {});
-  const money = d.value != null ? { value: d.value, currency: cur } : {}, item = d.product != null ? { content_ids: [String(d.product)], content_type: "product", contents: [{ id: String(d.product), quantity: d.qty ?? 1 }] } : {};
+  const money = d.value != null ? { value: d.value, currency: cur } : {}, item = d.product != null ? { content_ids: [String(d.product)], content_type: "product", contents: [{ id: String(d.product), quantity: d.qty ?? 1 }] } : {},
+    cart = { ...(ids?.length ? { content_ids: [...new Set(ids)].map(String), content_type: "product" } : {}), ...(d.qty ? { num_items: d.qty } : {}) };
   if (type === "view") { w.gtag?.("event", "page_view", { page_location: location.href }); fb("track", "PageView"); w.ttq?.page(); }
   if (type === "add") { w.gtag?.("event", "add_to_cart", money); fb("track", "AddToCart", { ...item, ...money }); w.ttq?.track("AddToCart", money); }
-  if (type === "checkout") { w.gtag?.("event", "begin_checkout", money); fb("track", "InitiateCheckout", { ...money, ...(d.qty ? { num_items: d.qty } : {}) }); w.ttq?.track("InitiateCheckout", money); }
-  if (type === "order") { w.gtag?.("event", "purchase", { transaction_id: d.oref, ...money }); fb("track", "Purchase", { ...money, content_type: "product", ...(d.qty ? { num_items: d.qty } : {}) }, d.oref ? { eventID: d.oref } : undefined); w.ttq?.track("PlaceAnOrder", money); }
+  if (type === "checkout") { w.gtag?.("event", "begin_checkout", money); fb("track", "InitiateCheckout", { ...money, ...cart }); w.ttq?.track("InitiateCheckout", money); }
+  if (type === "order") { w.gtag?.("event", "purchase", { transaction_id: d.oref, ...money }); fb("track", "Purchase", { ...money, content_type: "product", ...cart }, d.oref ? { eventID: d.oref } : undefined); w.ttq?.track("PlaceAnOrder", money); }
 }
 // A product page was opened. Only sent to the ad tags: the Analytics page already counts it as a page view.
 export function viewProduct(p: { id: number; name: string; value?: number | null }) {
@@ -42,7 +43,7 @@ export function viewProduct(p: { id: number; name: string; value?: number | null
   ready(() => !!w.gtag, () => w.gtag!("event", "view_item", { ...money, items: [{ item_id: String(p.id), item_name: p.name }] }), 10); ready(() => !!w.ttq, () => w.ttq!.track("ViewContent", { content_id: String(p.id), content_type: "product", ...money }), 10);
 }
 export function ProductView({ id, name, value }: { id: number; name: string; value?: number | null }) { useEffect(() => { const t = setTimeout(() => viewProduct({ id, name, value }), 400); return () => clearTimeout(t); }, [id, name, value]); return null; } // waits a moment so the page view goes first
-export function Analytics({ off, ga4, meta, tiktok, currency }: { off: boolean; ga4: string; meta: string; tiktok: string; currency: string }) {
+export function Analytics({ off = false, ga4, meta, tiktok, currency }: { off?: boolean; ga4: string; meta: string; tiktok: string; currency: string }) {
   const path = usePathname();
   useEffect(() => { const w = window as unknown as W; w.__asliOff = off; w.__asliCur = currency; if (!off) landing(); }, [off, currency]);
   // the tags load after the page, so the first page view waits a moment for them
