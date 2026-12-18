@@ -2,10 +2,19 @@ import "server-only";
 // One-click WhatsApp messages: a link opens WhatsApp with the customer's number and the message already written,
 // and you press send. Free, nothing is sent by the site itself. The wording is edited in admin
 // (Page text, then WhatsApp messages), in every language.
-import { money, pageText, text } from "./content"; import { KEY, isStatus } from "./orders";
+import { defaultLang, money, pageText, text, type Item } from "./content"; import { KEY, isStatus } from "./orders";
 export { phoneNumber, pretty } from "./phone";
 import { phoneNumber } from "./phone";
 
+// The shop's own WhatsApp number, set in one place only: admin, Page text, WhatsApp messages, "Your WhatsApp number".
+// The chat button, the Contact page, the "tell me when it is back" buttons and the WhatsApp social link all use it.
+export const shopNumber = () => phoneNumber(pageText("whatsapp", defaultLang().code).number || "");
+// A social link to WhatsApp (a wa.me link, or the WhatsApp entry left without a link) always opens the shop's number.
+export function socialUrl(s: Item): string {
+  const url = String(s.data.url || ""), n = shopNumber();
+  const wa = /^(https?:\/\/)?(wa\.me|(api|chat|www)\.whatsapp\.com)\b/i.test(url) || (!url && /whatsapp/i.test(text(`item.${s.id}.name`, "en")));
+  return wa && n ? `https://wa.me/${n.slice(1)}` : url;
+}
 export const waLink = (phone: string, msg: string) => `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(msg)}`;
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 
