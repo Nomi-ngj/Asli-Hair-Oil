@@ -10,6 +10,7 @@ type Live = Record<number, number | null>;
 type Ctx = { lines: Line[]; ready: boolean; live: Live; set: (id: number, pack: number, qty: number) => void; add: (id: number, pack: number, qty: number, stock?: number | null, price?: number | null) => number; clear: () => void; ui: UI; lang: string; count: number; wa: string | null };
 const C = createContext<Ctx>(null!);
 export const useSite = () => useContext(C);
+const STOCK_EVERY = 30_000; // how often an open product page or cart checks stock
 const KEY = "asli-cart"; const CODE = "asli-code"; const ME = "asli-me";
 // The customer's contact details and delivery address, kept on this device after an order (when "Save my details" is ticked)
 // so the checkout form is filled in on their next order. Unticking the box forgets them.
@@ -21,7 +22,7 @@ export const fmt = (currency: string, n: number) => `${currency} ${n.toLocaleStr
 export const packName = (ui: UI, n: number) => (n === 1 ? ui.bottle1 : ui.bottles.replace("{n}", String(n)));
 const read = () => { try { return clean(JSON.parse(localStorage.getItem(KEY) ?? "[]")); } catch { return []; } };
 const unitsOf = (lines: Line[], id: number) => lines.reduce((a, l) => a + (l.id === id ? l.qty * l.pack : 0), 0);
-// What a customer can still add of one product: total in stock (live from the server once the page is running),
+// What a customer can still add of one product: total in stock (the latest check on a product page or the cart, otherwise what the page was rendered with),
 // minus what is already in their bag. Until the bag is loaded this matches what the server rendered, so nothing jumps.
 export function useLeft(id: number, stock: number | null | undefined, inStock: boolean) {
   const { live, lines, ready } = useSite(); const known = ready && id in live;
@@ -32,15 +33,20 @@ type Left = ReturnType<typeof useLeft>;
 export function Site({ children, ui, lang, wa = null }: { children: ReactNode; ui: UI; lang: string; wa?: string | null }) {
   const [lines, setLines] = useState<Line[]>([]); const [ready, setReady] = useState(false);
   useEffect(() => { setLines(read()); setReady(true); try { const c = new URLSearchParams(location.search).get("code"); if (c) localStorage.setItem(CODE, c.slice(0, 40)); } catch {} const f = (e: StorageEvent) => e.key === KEY && setLines(read()); addEventListener("storage", f); return () => removeEventListener("storage", f); }, []);
-  // live: units left of each product, kept up to date by the server (see app/stock/route.ts) while the page is open
+  // live: units left of each product. Checked once when a product page or the cart opens, then every 30 seconds while it is on screen.
+  // Leaving the page stops its timer, and a hidden tab pauses it. Other pages have no timer and use the stock they were rendered with.
   const [live, setLive] = useState<Live>({}); const liveRef = useRef<Live>({}); const lastLive = useRef("");
+  const path = usePathname(); const watched = /^\/[^/]+\/(cart|product\/[^/]+)\/?$/.test(path) ? path : "";
   useEffect(() => {
+    if (!watched) { lastLive.current = ""; liveRef.current = {}; setLive({}); return; }
     const take = (t: string) => { if (t === lastLive.current) return; try { const j = JSON.parse(t); if (j && typeof j === "object") { lastLive.current = t; liveRef.current = j; setLive(j); } } catch {} };
-    const load = () => fetch("/stock", { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((t) => t && take(t)).catch(() => {});
-    let es: EventSource | null = null; try { es = new EventSource("/stock?live=1"); es.onmessage = (e) => take(e.data); } catch { load(); }
-    const vis = () => { if (document.visibilityState === "visible") load(); }; document.addEventListener("visibilitychange", vis);
-    return () => { es?.close(); document.removeEventListener("visibilitychange", vis); };
-  }, []);
+    let timer: ReturnType<typeof setInterval> | undefined; let req: AbortController | undefined;
+    const load = () => { req?.abort(); const c = (req = new AbortController()); fetch("/stock", { cache: "no-store", signal: c.signal }).then((r) => (r.ok ? r.text() : "")).then((t) => { if (t && !c.signal.aborted) take(t); }).catch(() => {}); };
+    const stop = () => { clearInterval(timer); timer = undefined; req?.abort(); };
+    const sync = () => { stop(); if (document.visibilityState === "visible") { load(); timer = setInterval(load, STOCK_EVERY); } };
+    sync(); document.addEventListener("visibilitychange", sync);
+    return () => { stop(); document.removeEventListener("visibilitychange", sync); };
+  }, [watched]);
   const save = (n: Line[]) => { n = clean(n); setLines(n); try { localStorage.setItem(KEY, JSON.stringify(n)); } catch {} };
   const set = (id: number, pack: number, qty: number) => { const l = read(); save(l.some((x) => same(x, id, pack)) ? l.map((x) => same(x, id, pack) ? { id, pack, qty } : x) : [...l, { id, pack, qty }]); };
   // Never more in the bag than is in stock: what is already in the bag counts too. Returns how many packs were added (0 = none).
