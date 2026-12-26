@@ -1,8 +1,8 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link"; import Image from "next/image"; import { usePathname, useRouter } from "next/navigation";
 import { Check, Copy, Menu, MessageCircle, Minus, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
-import { Hero } from "./ui"; import { checkCode, placeOrder } from "@/app/[lang]/actions"; import { bestPack, saving, type Pack } from "@/lib/packs"; import { discountOf, type Rule } from "@/lib/discount"; import { source, track } from "./analytics"; import { glide } from "./motion"; import { MorphButton } from "./morph-button"; import { PhoneField, withCode, type DialOpt } from "./dial";
+import { Hero } from "./ui"; import { checkCode, placeOrder } from "@/app/[lang]/actions"; import { bestPack, saving, type Pack } from "@/lib/packs"; import { discountOf, type Rule } from "@/lib/discount"; import { source, track } from "./analytics"; import { glide } from "./motion"; import { flyToCart } from "./fly"; import { MorphButton } from "./morph-button"; import { PhoneField, withCode, type DialOpt } from "./dial";
 export type UI = Record<string, string>;
 // pack = bottles in one pack (1 = a single bottle), qty = how many of that pack
 type Line = { id: number; pack: number; qty: number };
@@ -66,7 +66,7 @@ export function Qty({ value, onChange, max = 99 }: { value: number; onChange: (n
 }
 export function AddButton({ id, className, disabled, light }: { id: number; className: string; disabled?: boolean; light?: boolean }) {
   const { add, ui } = useSite(); const [ok, setOk] = useState(false);
-  return <div className="flex flex-wrap items-center gap-gutter-md"><MorphButton disabled={disabled} className={className} label={ui.addToCart} onPress={() => { add(id, 1, 1); setOk(true); }}><ShoppingBag size={18} />{disabled ? ui.outOfStock : ui.addToCart}</MorphButton><span role="status" className={`font-body text-body-sm ${light ? "text-light-tertiary" : "text-light-secondary"}`}>{ok ? ui.added : ""}</span></div>;
+  return <div className="flex flex-wrap items-center gap-gutter-md"><MorphButton disabled={disabled} className={className} label={ui.addToCart} onPress={(b) => { if (add(id, 1, 1) > 0) { setOk(true); flyToCart(b); } }}><ShoppingBag size={18} />{disabled ? ui.outOfStock : ui.addToCart}</MorphButton><span role="status" className={`font-body text-body-sm ${light ? "text-light-tertiary" : "text-light-secondary"}`}>{ok ? ui.added : ""}</span></div>;
 }
 // stock: bottles left (null = not counted). low: show "Only n left" at or below this.
 // "Only n left" counts what the customer can still add; once all of it is in their bag, it says so.
@@ -82,8 +82,16 @@ function Notify({ name, className }: { name: string; className: string }) {
   const { ui, wa } = useSite(); if (!wa) return null;
   return <a href={`https://wa.me/${wa}?text=${encodeURIComponent((ui.notifyText || "").replace("{name}", name))}`} target="_blank" rel="noopener noreferrer" className={className}><MessageCircle size={18} aria-hidden />{ui.notifyMe}</a>;
 }
+// "Buy Now": puts the product in the bag and opens the checkout. However many times it is tapped while the checkout opens, it counts once.
+// The lock is a ref, not state, so a second tap is stopped even before React has drawn the first one. It opens again if the page did not change.
+function BuyNow({ className, onBuy }: { className: string; onBuy: () => void }) {
+  const { ui, lang } = useSite(); const router = useRouter(); const [going, start] = useTransition(); const lock = useRef(false);
+  useEffect(() => { if (!going) lock.current = false; }, [going]);
+  useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) lock.current = false; }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, []);
+  return <button type="button" className={`${className} ${going ? "opacity-70 cursor-progress" : ""}`} aria-busy={going} onClick={() => { if (lock.current) return; lock.current = true; onBuy(); start(() => router.push(`/${lang}/cart#checkout`)); }}>{ui.buyNow}</button>;
+}
 export function BuyBox({ id, inStock, packs, currency, stock, low, name = "" }: { id: number; inStock: boolean; packs: Pack[]; currency: string; stock?: number | null; low?: number; name?: string }) {
-  const { add, ui, lang, wa } = useSite(); const router = useRouter(); const [q, setQ] = useState(1); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
+  const { add, ui, wa } = useSite(); const [q, setQ] = useState(1); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
   const fits = fitsIn(s.left); const best = bestPack(packs.filter((p) => fitsIn(s.total)(p.n))); const [chosen, setPack] = useState(1); const pack = fitPack(packs, chosen, fits); const single = packs.find((p) => p.n === 1)?.price ?? 0;
   const max = s.left == null ? 99 : Math.max(1, Math.floor(s.left / pack)); const qty = Math.min(q, max); const can = !s.out && fits(pack); const full = !s.out && s.left === 0;
   return <div className="card p-gutter-lg flex flex-col gap-gutter-md text-light-on-surface">
@@ -93,14 +101,14 @@ export function BuyBox({ id, inStock, packs, currency, stock, low, name = "" }: 
       <span className="flex flex-col items-end gap-1 shrink-0"><span className="font-mono text-mono-sm font-semibold tabular-nums">{fmt(currency, p.price)}</span>{save > 0 && <span className="rounded-full bg-light-secondary text-light-on-secondary px-2 py-0.5 font-label text-label-sm whitespace-nowrap">{ui.save.replace("{amount}", fmt(currency, save))}</span>}</span>
       {best?.n === p.n && <span className="absolute -top-2.5 end-gutter-md rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-label text-label-sm uppercase tracking-wider">{ui.bestValue}</span>}</label>; })}</fieldset>}
     <div className="flex items-center justify-between"><span className="lbl uppercase tracking-wider">{ui.quantity}</span><Qty value={qty} max={max} onChange={setQ} /></div><Few s={s} low={low} className="text-light-error text-center" />
-    {s.out && wa ? <><p className="text-center font-label text-label-md text-light-error">{ui.soldOut}</p><Notify name={name} className="btn-buy w-full py-4 justify-center" /></> : <MorphButton center disabled={!can} className="btn-buy w-full py-4" label={ui.addToCart} onPress={() => { setOk(add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price) > 0); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}
-    {!s.out && <button type="button" className="btn2 w-full" onClick={() => { if (!full) add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); router.push(`/${lang}/cart#checkout`); }}>{ui.buyNow}</button>}
+    {s.out && wa ? <><p className="text-center font-label text-label-md text-light-error">{ui.soldOut}</p><Notify name={name} className="btn-buy w-full py-4 justify-center" /></> : <MorphButton center disabled={!can} className="btn-buy w-full py-4" label={ui.addToCart} onPress={(b) => { const n = add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); setOk(n > 0); if (n > 0) flyToCart(b); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}
+    {!s.out && <BuyNow className="btn2 w-full" onBuy={() => { if (!full) add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); }} />}
     <span role="status" className="font-body text-body-sm text-light-tertiary text-center empty:hidden">{ok ? ui.added : ""}</span></div>;
 }
 // The pack choice on the dark featured band of the home page: price, packs and buttons together.
 // light: for a light card (the shop page) instead of the dark green band
 export function PackBuy({ id, inStock, packs, currency, tbd, light, stock, low, name = "" }: { id: number; inStock: boolean; packs: Pack[]; currency: string; tbd: string; light?: boolean; stock?: number | null; low?: number; name?: string }) {
-  const { add, ui, lang, wa } = useSite(); const router = useRouter(); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
+  const { add, ui, wa } = useSite(); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
   const fits = fitsIn(s.left); const best = bestPack(packs.filter((p) => fitsIn(s.total)(p.n))); const [chosen, setPack] = useState(1); const pack = fitPack(packs, chosen, fits); const can = !s.out && fits(pack); const full = !s.out && s.left === 0; const single = packs.find((p) => p.n === 1)?.price ?? 0; const cur = packs.find((p) => p.n === pack);
   return <div className="flex flex-col gap-gutter-md">
     <div className="flex flex-wrap items-baseline gap-x-gutter-md gap-y-1"><span className={`price tabular-nums ${light ? "" : "!text-light-secondary"}`}>{cur ? fmt(currency, cur.price) : tbd}</span>{cur && cur.n > 1 && <span className={`font-body text-body-md ${light ? "text-light-on-surface-variant" : "opacity-90"}`}>{packName(ui, cur.n)} · {ui.perBottle.replace("{amount}", fmt(currency, Math.round(cur.price / cur.n)))}</span>}</div>
@@ -110,14 +118,14 @@ export function PackBuy({ id, inStock, packs, currency, tbd, light, stock, low, 
       <span className="font-title text-title-md">{packName(ui, p.n)}</span><span className="font-mono text-mono-sm font-semibold tabular-nums">{fmt(currency, p.price)}</span>
       <span className={`font-label text-label-sm min-h-4 ${on ? (light ? "text-light-secondary" : "") : light ? "text-light-tertiary" : "text-light-secondary"}`}>{save > 0 ? ui.save.replace("{amount}", fmt(currency, save)) : "\u00a0"}</span></label>; })}</div></fieldset>}
     {s.out && wa && <span className={`font-label text-label-md ${light ? "text-light-error" : "text-light-secondary"}`}>{ui.soldOut}</span>}
-    <div className="flex flex-col sm:flex-row flex-wrap gap-gutter-sm">{s.out && wa ? <Notify name={name} className={light ? "btn-buy" : "btn3"} /> : <MorphButton disabled={!can} className={light ? "btn-buy" : "btn3"} label={ui.addToCart} onPress={() => { setOk(add(id, pack, 1, s.total, cur?.price) > 0); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}{!s.out && <button type="button" className={light ? "btn2" : "btn-line"} onClick={() => { if (!full) add(id, pack, 1, s.total); router.push(`/${lang}/cart#checkout`); }}>{ui.buyNow}</button>}</div>
+    <div className="flex flex-col sm:flex-row flex-wrap gap-gutter-sm">{s.out && wa ? <Notify name={name} className={light ? "btn-buy" : "btn3"} /> : <MorphButton disabled={!can} className={light ? "btn-buy" : "btn3"} label={ui.addToCart} onPress={(b) => { const n = add(id, pack, 1, s.total, cur?.price); setOk(n > 0); if (n > 0) flyToCart(b); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}{!s.out && <BuyNow className={light ? "btn2" : "btn-line"} onBuy={() => { if (!full) add(id, pack, 1, s.total); }} />}</div>
     <Few s={s} low={low} className={light ? "text-light-error" : "text-light-secondary"} />
     <span role="status" className={`font-body text-body-sm empty:hidden ${light ? "text-light-tertiary" : "text-light-secondary"}`}>{ok ? ui.added : ""}</span></div>;
 }
 export function Gallery({ images, size }: { images: { src: string; alt: string }[]; size: string }) {
   const { ui } = useSite(); const [n, setN] = useState(0); const cur = images[n] ?? images[0]; if (!cur) return null;
   return <div className="flex flex-col gap-gutter-md">
-    <figure className="card p-gutter-md flex flex-col gap-gutter-sm"><div className="relative w-full aspect-square overflow-hidden rounded-sm bg-light-surface-container"><Image src={cur.src} alt={cur.alt} fill preload sizes="(min-width:1024px) 58vw, 100vw" className="object-cover" /></div>
+    <figure data-pic className="card p-gutter-md flex flex-col gap-gutter-sm"><div className="relative w-full aspect-square overflow-hidden rounded-sm bg-light-surface-container"><Image src={cur.src} alt={cur.alt} fill preload sizes="(min-width:1024px) 58vw, 100vw" className="object-cover" /></div>
 </figure>
     {images.length > 1 && <div className="grid grid-cols-5 gap-gutter-sm" role="group" aria-label={ui.gallery}>{images.map((m, i) => <button key={i} type="button" aria-label={m.alt} aria-pressed={i === n} onClick={() => setN(i)} className={`relative aspect-square rounded-sm overflow-hidden ${i === n ? "border-2 border-light-secondary" : "border border-light-outline-variant hover:border-light-secondary"}`}><Image src={m.src} alt="" fill sizes="120px" className="object-cover" /></button>)}</div>}
   </div>;
@@ -131,7 +139,7 @@ export function BuyBar({ id, name, price, currency, inStock, stock }: { id: numb
   return <div data-buybar={show ? "on" : "off"} aria-hidden={!show || undefined} inert={!show || undefined} className={`lg:hidden fixed inset-x-0 bottom-0 z-30 bg-light-surface text-light-on-surface border-t border-light-outline-variant shadow-[0_-10px_30px_-12px_rgb(0_0_0/0.3)] px-gutter-md py-3 flex items-center gap-gutter-md transition-transform duration-300 ${show ? "translate-y-0" : "translate-y-full"}`}>
     <span className="flex-1 min-w-0 flex flex-col"><span className="font-body text-body-sm truncate">{name}</span><span className="font-mono text-mono-sm font-semibold tabular-nums">{fmt(currency, price)}</span></span>
     {s.out ? (wa ? <Notify name={name} className="btn-buy !px-4 !py-3 !text-[12px]" /> : <span className="font-label text-label-md text-light-error">{ui.soldOut}</span>)
-      : <button type="button" className="btn-buy !px-5 !py-3" onClick={() => setOk(add(id, 1, 1, s.total, price) > 0)}>{ok ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}{ok ? ui.added : ui.addToCart}</button>}
+      : <button type="button" className="btn-buy !px-5 !py-3" onClick={(e) => { const n = add(id, 1, 1, s.total, price); setOk(n > 0); if (n > 0) flyToCart(e.currentTarget); }}>{ok ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}{ok ? ui.added : ui.addToCart}</button>}
   </div>;
 }
 export function Header({ brand, langs }: { brand: string; langs: { code: string; name: string; dir: string }[] }) {
@@ -148,7 +156,7 @@ export function Header({ brand, langs }: { brand: string; langs: { code: string;
       <nav className="hidden lg:flex items-center gap-gutter-xl">{links("pb-0.5")}</nav>
       <div className="flex items-center gap-gutter-sm"><nav aria-label={ui.language} className="hidden lg:flex">{langLinks}</nav>
         <Link href={`/${lang}/search`} aria-label={ui.search} className={`${ic} hidden sm:inline-flex`}><Search size={18} /></Link>
-        <Link href={`/${lang}/cart`} aria-label={`${ui.bag}: ${packName(ui, count)}`} title={packName(ui, count)} className="inline-flex items-center gap-gutter-sm border border-light-outline-variant bg-light-surface-container-low px-3 sm:px-gutter-md py-2 rounded-full text-light-on-surface hover:border-light-primary"><ShoppingBag size={18} /><span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums">{count}</span></Link></div>
+        <Link data-cart href={`/${lang}/cart`} aria-label={`${ui.bag}: ${packName(ui, count)}`} title={packName(ui, count)} className="inline-flex items-center gap-gutter-sm border border-light-outline-variant bg-light-surface-container-low px-3 sm:px-gutter-md py-2 rounded-full text-light-on-surface hover:border-light-primary"><ShoppingBag size={18} /><span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-sm tabular-nums">{count}</span></Link></div>
     </div>
     {open && <nav id="mobile-menu" className="lg:hidden border-t border-light-outline-variant px-gutter-lg py-gutter-md flex flex-col items-start gap-gutter-md">{links("py-1")}<Link href={`/${lang}/search`} className="font-label text-label-md uppercase tracking-widest text-light-on-surface py-1">{ui.search}</Link><div className="-mx-gutter-sm">{langLinks}</div></nav>}
   </header>;
