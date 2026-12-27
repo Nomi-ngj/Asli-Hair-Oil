@@ -59,13 +59,16 @@ export async function saveAnalytics(f: FormData) {
   if (ga4 && !/^G-[A-Z0-9]{4,20}$/.test(ga4)) return done(back, "The Google Analytics id looks like G-ABC123XYZ.", true);
   if (meta && !/^\d{5,20}$/.test(meta)) return done(back, "The Meta Pixel id is a long number, like 123456789012345.", true);
   if (tiktok && !/^[A-Z0-9]{10,30}$/.test(tiktok)) return done(back, "The TikTok Pixel id looks like C4ABCDEF1234567890.", true);
-  setting("analytics", JSON.stringify({ ga4, meta, tiktok })); done(back);
+  setting("analytics", JSON.stringify({ ...tags(), ga4, meta, tiktok })); done(back);
 }
+// The Clarity Project ID, also found inside a pasted project address or the whole tracking code. "": empty, null: not an id.
+const clarityId = (v: string) => { const id = (v.match(/clarity\.microsoft\.com\/projects\/view\/([a-z0-9]+)/i)?.[1] ?? v.match(/clarity\.ms\/tag\/([a-z0-9]+)/i)?.[1] ?? v.match(/["']script["']\s*,\s*["']([a-z0-9]+)["']/i)?.[1] ?? v.trim()).toLowerCase(); return id === "" || /^[a-z0-9]{6,20}$/.test(id) ? id : null; };
 export async function saveSeo(f: FormData) {
   await requireAdmin(); const back = "/admin/seo"; let url = str(f, "url", 200).replace(/\/+$/, ""); if (url) { try { const u = new URL(url); if (!/^https?:$/.test(u.protocol) || u.pathname !== "/" || u.search || u.hash) throw 0; url = u.origin; } catch { return done(back, "The address must look like https://your-domain.com", true); } }
   const code = (k: string) => { const v = str(f, k, 300); return (v.match(/content=["']([^"']+)/)?.[1] ?? v).replace(/[^\w.=-]/g, ""); };
   const meta = str(f, "meta", 40).replace(/\s/g, ""); if (meta && !/^\d{5,20}$/.test(meta)) return done(back, "The Meta Pixel id is a long number, like 123456789012345.", true);
-  setting("seo", JSON.stringify({ url, google: code("google"), bing: code("bing"), index: f.get("index") === "on" })); setting("analytics", JSON.stringify({ ...tags(), meta })); done(back);
+  const clarity = clarityId(str(f, "clarity", 2000)); if (clarity === null) return done(back, "The Clarity Project ID is about 10 letters and numbers, like abcd1234ef. You can also paste the project's address or the whole Clarity code.", true);
+  setting("seo", JSON.stringify({ url, google: code("google"), bing: code("bing"), index: f.get("index") === "on" })); setting("analytics", JSON.stringify({ ...tags(), meta, clarity })); done(back);
 }
 const badShip = (m: string) => done("/admin/shipping", m, true);
 export async function saveShipping(f: FormData) {

@@ -28,8 +28,8 @@ export function record(e: { vid: string; type: string; path: string; lang: strin
   if (Math.random() < 0.01) db().prepare("delete from events where at < datetime('now','-400 days')").run(); // keep about a year
 }
 // Ad and statistics tags you can switch on in admin. Empty = off.
-export type Tags = { ga4: string; meta: string; tiktok: string };
-export const tags = (): Tags => { try { return { ga4: "", meta: "", tiktok: "", ...JSON.parse(settings().analytics ?? "{}") }; } catch { return { ga4: "", meta: "", tiktok: "" }; } };
+export type Tags = { ga4: string; meta: string; tiktok: string; clarity: string };
+export const tags = (): Tags => { try { return { ga4: "", meta: "", tiktok: "", clarity: "", ...JSON.parse(settings().analytics ?? "{}") }; } catch { return { ga4: "", meta: "", tiktok: "", clarity: "" }; } };
 export const NAMES: Record<string, string> = { google: "Google", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", whatsapp: "WhatsApp", bing: "Bing", x: "X (Twitter)", direct: "Direct (typed the address, or an app)" };
 // "Facebook ad", "Google search", "Instagram post", "Direct"
 export function label(source: string, medium: string, click = "") {
