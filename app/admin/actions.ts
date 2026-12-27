@@ -3,7 +3,7 @@ import crypto from "node:crypto"; import fs from "node:fs/promises"; import path
 import { redirect } from "next/navigation"; import { revalidatePath } from "next/cache";
 import { db, UPLOADS } from "@/lib/db"; import { moveStock, writeStock } from "@/lib/stock"; import { stockOf } from "@/lib/packs"; import { norm } from "@/lib/discount"; import { checkPassword, endSession, hasAdmin, hashPassword, requireAdmin, requireSuper, startSession } from "@/lib/auth";
 import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
-import { tags } from "@/lib/analytics";
+import { tags } from "@/lib/analytics"; import { ADD_TO_CART } from "@/lib/add-to-cart";
 const str = (f: FormData, k: string, max = 20000) => { const v = f.get(k); return typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, max) : ""; };
 const done = (url: string, msg = "Saved", bad = false): never => { revalidatePath("/", "layout"); redirect(`${url}${url.includes("?") ? "&" : "?"}${bad ? "error" : "ok"}=${encodeURIComponent(msg)}`); };
 const langOf = (f: FormData) => languages().find((l) => l.code === str(f, "lang"))?.code ?? defaultLang().code;
@@ -142,6 +142,11 @@ export async function togglePin(f: FormData) {
   const id = Number(str(f, "id")), on = str(f, "on") === "1", back = `/admin/items/${type}${str(f, "back") === "pinned" ? "?show=pinned" : ""}`;
   db().transaction(() => { const r = db().prepare("select data from items where id=? and type=?").get(id, type) as { data: string } | undefined; if (r) db().prepare("update items set data=? where id=?").run(JSON.stringify({ ...JSON.parse(r.data), [p.field]: !on }), id); }).immediate();
   done(back, on ? p.okOff : p.okOn);
+}
+// The site-wide Add to Cart switch. The form says which way to go, so a double tap does not flip it back.
+export async function toggleAddToCart(f: FormData) {
+  await requireAdmin(); const on = str(f, "on") === "1", back = str(f, "back") === "/admin/items/product" ? "/admin/items/product" : "/admin";
+  setting(ADD_TO_CART, on ? "on" : "off"); done(back, on ? "Add to Cart is on: customers see the button again" : "Add to Cart is off: hidden on the whole site");
 }
 // Show a hidden product on the site as "Coming soon" (a card with a badge that cannot be bought), or stop that, straight from the Products list.
 export async function toggleSoon(f: FormData) {

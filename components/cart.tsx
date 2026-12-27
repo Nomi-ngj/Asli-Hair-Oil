@@ -7,7 +7,7 @@ export type UI = Record<string, string>;
 // pack = bottles in one pack (1 = a single bottle), qty = how many of that pack
 type Line = { id: number; pack: number; qty: number };
 type Live = Record<number, number | null>;
-type Ctx = { lines: Line[]; ready: boolean; live: Live; set: (id: number, pack: number, qty: number) => void; add: (id: number, pack: number, qty: number, stock?: number | null, price?: number | null) => number; clear: () => void; ui: UI; lang: string; count: number; wa: string | null };
+type Ctx = { lines: Line[]; ready: boolean; live: Live; set: (id: number, pack: number, qty: number) => void; add: (id: number, pack: number, qty: number, stock?: number | null, price?: number | null) => number; clear: () => void; ui: UI; lang: string; count: number; wa: string | null; canAdd: boolean };
 const C = createContext<Ctx>(null!);
 export const useSite = () => useContext(C);
 const STOCK_EVERY = 30_000; // how often an open product page or cart checks stock
@@ -30,7 +30,8 @@ export function useLeft(id: number, stock: number | null | undefined, inStock: b
   return { total, bag, out: known ? total === 0 : !inStock || total === 0, left: total == null ? null : Math.max(0, total - bag) };
 }
 type Left = ReturnType<typeof useLeft>;
-export function Site({ children, ui, lang, wa = null }: { children: ReactNode; ui: UI; lang: string; wa?: string | null }) {
+// canAdd: the Add to Cart switch in admin. Off: no Add to Cart button anywhere, Buy Now takes its place.
+export function Site({ children, ui, lang, wa = null, canAdd }: { children: ReactNode; ui: UI; lang: string; wa?: string | null; canAdd: boolean }) {
   const [lines, setLines] = useState<Line[]>([]); const [ready, setReady] = useState(false);
   useEffect(() => { setLines(read()); setReady(true); try { const c = new URLSearchParams(location.search).get("code"); if (c) localStorage.setItem(CODE, c.slice(0, 40)); } catch {} const f = (e: StorageEvent) => e.key === KEY && setLines(read()); addEventListener("storage", f);
     // Phones freeze tabs and pages they keep for the back button, and those miss changes made elsewhere: the bag is read again when one is shown.
@@ -59,7 +60,7 @@ export function Site({ children, ui, lang, wa = null }: { children: ReactNode; u
     if (total != null) q = Math.min(qty, Math.floor((total - unitsOf(cur, id)) / pack)); if (q < 1) return 0;
     set(id, pack, (cur.find((l) => same(l, id, pack))?.qty ?? 0) + q); step("add", { id, pack, qty: q }); track("add", { product: id, qty: q * pack, ...(price != null ? { value: price * q } : {}) }); return q;
   };
-  return <C.Provider value={{ lines, ready, live, set, add, clear: () => save([]), ui, lang, wa, count: lines.reduce((a, l) => a + l.qty * l.pack, 0) }}>{children}</C.Provider>;
+  return <C.Provider value={{ lines, ready, live, set, add, clear: () => save([]), ui, lang, wa, canAdd, count: lines.reduce((a, l) => a + l.qty * l.pack, 0) }}>{children}</C.Provider>;
 }
 export function Qty({ value, onChange, max = 99 }: { value: number; onChange: (n: number) => void; max?: number }) {
   const { ui } = useSite(); const b = "w-10 h-10 flex items-center justify-center hover:bg-light-surface-container transition-colors disabled:opacity-40";
@@ -88,14 +89,14 @@ function Notify({ name, className }: { name: string; className: string }) {
 }
 // "Buy Now": puts the product in the bag and opens the checkout. However many times it is tapped while the checkout opens, it counts once.
 // The lock is a ref, not state, so a second tap is stopped even before React has drawn the first one. It opens again if the page did not change.
-function BuyNow({ className, onBuy }: { className: string; onBuy: () => void }) {
+export function BuyNow({ className, onBuy }: { className: string; onBuy: () => void }) {
   const { ui, lang } = useSite(); const router = useRouter(); const [going, start] = useTransition(); const lock = useRef(false);
   useEffect(() => { if (!going) lock.current = false; }, [going]);
   useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) lock.current = false; }; addEventListener("pageshow", back); return () => removeEventListener("pageshow", back); }, []);
   return <button type="button" className={`${className} ${going ? "opacity-70 cursor-progress" : ""}`} aria-busy={going} onClick={() => { if (lock.current) return; lock.current = true; onBuy(); start(() => router.push(`/${lang}/cart#checkout`)); }}>{ui.buyNow}</button>;
 }
 export function BuyBox({ id, inStock, packs, currency, stock, low, name = "" }: { id: number; inStock: boolean; packs: Pack[]; currency: string; stock?: number | null; low?: number; name?: string }) {
-  const { add, ui, wa } = useSite(); const [q, setQ] = useState(1); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
+  const { add, ui, wa, canAdd } = useSite(); const [q, setQ] = useState(1); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
   const fits = fitsIn(s.left); const best = bestPack(packs.filter((p) => fitsIn(s.total)(p.n))); const [chosen, setPack] = useState(1); const pack = fitPack(packs, chosen, fits); const single = packs.find((p) => p.n === 1)?.price ?? 0;
   const max = s.left == null ? 99 : Math.max(1, Math.floor(s.left / pack)); const qty = Math.min(q, max); const can = !s.out && fits(pack); const full = !s.out && s.left === 0;
   return <div className="card p-gutter-lg flex flex-col gap-gutter-md text-light-on-surface">
@@ -105,14 +106,14 @@ export function BuyBox({ id, inStock, packs, currency, stock, low, name = "" }: 
       <span className="flex flex-col items-end gap-1 shrink-0"><span className="font-mono text-mono-sm font-semibold tabular-nums">{fmt(currency, p.price)}</span>{save > 0 && <span className="rounded-full bg-light-secondary text-light-on-secondary px-2 py-0.5 font-label text-label-sm whitespace-nowrap">{ui.save.replace("{amount}", fmt(currency, save))}</span>}</span>
       {best?.n === p.n && <span className="absolute -top-2.5 end-gutter-md rounded-full bg-light-primary text-light-on-primary px-2.5 py-0.5 font-label text-label-sm uppercase tracking-wider">{ui.bestValue}</span>}</label>; })}</fieldset>}
     <div className="flex items-center justify-between"><span className="lbl uppercase tracking-wider">{ui.quantity}</span><Qty value={qty} max={max} onChange={setQ} /></div><Few s={s} low={low} className="text-light-error text-center" />
-    {s.out && wa ? <><p className="text-center font-label text-label-md text-light-error">{ui.soldOut}</p><Notify name={name} className="btn-buy w-full py-4 justify-center" /></> : <MorphButton center disabled={!can} className="btn-buy w-full py-4" label={ui.addToCart} onPress={(b) => { const n = add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); setOk(n > 0); if (n > 0) flyToCart(b); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}
-    {!s.out && <BuyNow className="btn2 w-full" onBuy={() => { if (!full) add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); }} />}
+    {s.out && wa ? <><p className="text-center font-label text-label-md text-light-error">{ui.soldOut}</p><Notify name={name} className="btn-buy w-full py-4 justify-center" /></> : (canAdd || s.out) && <MorphButton center disabled={!can} className="btn-buy w-full py-4" label={ui.addToCart} onPress={(b) => { const n = add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); setOk(n > 0); if (n > 0) flyToCart(b); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}
+    {!s.out && <BuyNow className={canAdd ? "btn2 w-full" : "btn-buy w-full py-4"} onBuy={() => { if (!full) add(id, pack, qty, s.total, packs.find((p) => p.n === pack)?.price); }} />}
     <span role="status" className="font-body text-body-sm text-light-tertiary text-center empty:hidden">{ok ? ui.added : ""}</span></div>;
 }
 // The pack choice on the dark featured band of the home page: price, packs and buttons together.
 // light: for a light card (the shop page) instead of the dark green band
 export function PackBuy({ id, inStock, packs, currency, tbd, light, stock, low, name = "" }: { id: number; inStock: boolean; packs: Pack[]; currency: string; tbd: string; light?: boolean; stock?: number | null; low?: number; name?: string }) {
-  const { add, ui, wa } = useSite(); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
+  const { add, ui, wa, canAdd } = useSite(); const [ok, setOk] = useState(false); const s = useLeft(id, stock, inStock);
   const fits = fitsIn(s.left); const best = bestPack(packs.filter((p) => fitsIn(s.total)(p.n))); const [chosen, setPack] = useState(1); const pack = fitPack(packs, chosen, fits); const can = !s.out && fits(pack); const full = !s.out && s.left === 0; const single = packs.find((p) => p.n === 1)?.price ?? 0; const cur = packs.find((p) => p.n === pack);
   return <div className="flex flex-col gap-gutter-md">
     <div className="flex flex-wrap items-baseline gap-x-gutter-md gap-y-1"><span className={`price tabular-nums ${light ? "" : "!text-light-secondary"}`}>{cur ? fmt(currency, cur.price) : tbd}</span>{cur && cur.n > 1 && <span className={`font-body text-body-md ${light ? "text-light-on-surface-variant" : "opacity-90"}`}>{packName(ui, cur.n)} · {ui.perBottle.replace("{amount}", fmt(currency, Math.round(cur.price / cur.n)))}</span>}</div>
@@ -122,7 +123,7 @@ export function PackBuy({ id, inStock, packs, currency, tbd, light, stock, low, 
       <span className="font-title text-title-md">{packName(ui, p.n)}</span><span className="font-mono text-mono-sm font-semibold tabular-nums">{fmt(currency, p.price)}</span>
       <span className={`font-label text-label-sm min-h-4 ${on ? (light ? "text-light-secondary" : "") : light ? "text-light-tertiary" : "text-light-secondary"}`}>{save > 0 ? ui.save.replace("{amount}", fmt(currency, save)) : "\u00a0"}</span></label>; })}</div></fieldset>}
     {s.out && wa && <span className={`font-label text-label-md ${light ? "text-light-error" : "text-light-secondary"}`}>{ui.soldOut}</span>}
-    <div className="flex flex-col sm:flex-row flex-wrap gap-gutter-sm">{s.out && wa ? <Notify name={name} className={light ? "btn-buy" : "btn3"} /> : <MorphButton disabled={!can} className={light ? "btn-buy" : "btn3"} label={ui.addToCart} onPress={(b) => { const n = add(id, pack, 1, s.total, cur?.price); setOk(n > 0); if (n > 0) flyToCart(b); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}{!s.out && <BuyNow className={light ? "btn2" : "btn-line"} onBuy={() => { if (!full) add(id, pack, 1, s.total); }} />}</div>
+    <div className="flex flex-col sm:flex-row flex-wrap gap-gutter-sm">{s.out && wa ? <Notify name={name} className={light ? "btn-buy" : "btn3"} /> : (canAdd || s.out) && <MorphButton disabled={!can} className={light ? "btn-buy" : "btn3"} label={ui.addToCart} onPress={(b) => { const n = add(id, pack, 1, s.total, cur?.price); setOk(n > 0); if (n > 0) flyToCart(b); }}><ShoppingBag size={18} />{s.out ? ui.outOfStock : ui.addToCart}</MorphButton>}{!s.out && <BuyNow className={canAdd ? (light ? "btn2" : "btn-line") : light ? "btn-buy" : "btn3"} onBuy={() => { if (!full) add(id, pack, 1, s.total); }} />}</div>
     <Few s={s} low={low} className={light ? "text-light-error" : "text-light-secondary"} />
     <span role="status" className={`font-body text-body-sm empty:hidden ${light ? "text-light-tertiary" : "text-light-secondary"}`}>{ok ? ui.added : ""}</span></div>;
 }
@@ -135,14 +136,15 @@ export function Gallery({ images, size }: { images: { src: string; alt: string }
   </div>;
 }
 const Mark = () => <svg className="leaf w-5 h-5 text-light-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 21V9M12 14C9.5 14 7 12 7 9.5C9.5 9.5 12 11.5 12 14ZM12 11C14.5 11 17 9 17 6.5C14.5 6.5 12 8.5 12 11Z" /></svg>;
-// Phones only: a bar stuck to the bottom of the screen with the price and Add to Cart, while the buy box is out of view.
+// Phones only: a bar stuck to the bottom of the screen with the price and Add to Cart (or Buy Now), while the buy box is out of view.
 export function BuyBar({ id, name, price, currency, inStock, stock }: { id: number; name: string; price: number | null; currency: string; inStock: boolean; stock: number | null }) {
-  const { add, ui, wa } = useSite(); const s = useLeft(id, stock, inStock); const [show, setShow] = useState(false); const [ok, setOk] = useState(false);
+  const { add, ui, wa, canAdd } = useSite(); const s = useLeft(id, stock, inStock); const [show, setShow] = useState(false); const [ok, setOk] = useState(false);
   useEffect(() => { const el = document.getElementById("buy"); if (!el || typeof IntersectionObserver === "undefined") return; const io = new IntersectionObserver(([e]) => setShow(!e.isIntersecting)); io.observe(el); return () => io.disconnect(); }, []);
   if (price == null) return null;
   return <div data-buybar={show ? "on" : "off"} aria-hidden={!show || undefined} inert={!show || undefined} className={`lg:hidden fixed inset-x-0 bottom-0 z-30 bg-light-surface text-light-on-surface border-t border-light-outline-variant shadow-[0_-10px_30px_-12px_rgb(0_0_0/0.3)] px-gutter-md py-3 flex items-center gap-gutter-md transition-transform duration-300 ${show ? "translate-y-0" : "translate-y-full"}`}>
     <span className="flex-1 min-w-0 flex flex-col"><span className="font-body text-body-sm truncate">{name}</span><span className="font-mono text-mono-sm font-semibold tabular-nums">{fmt(currency, price)}</span></span>
     {s.out ? (wa ? <Notify name={name} className="btn-buy !px-4 !py-3 !text-[12px]" /> : <span className="font-label text-label-md text-light-error">{ui.soldOut}</span>)
+      : !canAdd ? <BuyNow className="btn-buy !px-5 !py-3" onBuy={() => { if (s.left !== 0) add(id, 1, 1, s.total, price); }} />
       : <button type="button" className="btn-buy !px-5 !py-3" onClick={(e) => { const n = add(id, 1, 1, s.total, price); setOk(n > 0); if (n > 0) flyToCart(e.currentTarget); }}>{ok ? <Check size={18} aria-hidden /> : <ShoppingBag size={18} aria-hidden />}{ok ? ui.added : ui.addToCart}</button>}
   </div>;
 }

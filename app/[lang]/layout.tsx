@@ -1,7 +1,7 @@
 import "../globals.css";
 import { notFound } from "next/navigation"; import Link from "next/link";
 import { defaultLang, items, languages, pageText } from "@/lib/content"; import { themeCss } from "@/lib/theme"; import { fontClass } from "@/lib/fonts"; import { currentAdmin } from "@/lib/auth";
-import { base, Json, logoCss, logoUrl } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui"; import { Motion } from "@/components/motion"; import { shopNumber, socialUrl } from "@/lib/whatsapp"; import { MessageCircle } from "lucide-react"; import { Analytics } from "@/components/analytics"; import { tags } from "@/lib/analytics"; import { Steps } from "@/components/steps";
+import { base, Json, logoCss, logoUrl } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui"; import { Motion } from "@/components/motion"; import { shopNumber, socialUrl } from "@/lib/whatsapp"; import { MessageCircle } from "lucide-react"; import { Analytics } from "@/components/analytics"; import { tags } from "@/lib/analytics"; import { addToCartOn } from "@/lib/add-to-cart"; import { Steps } from "@/components/steps";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }) { const { lang } = await params; const l = languages().some((x) => x.code === lang) ? lang : defaultLang().code; const t = pageText("home", l); return { metadataBase: new URL(await base()), title: t.seo, description: t.seoDesc, icons: { icon: logoUrl(), apple: logoUrl() } }; }
 export default async function Layout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
@@ -14,7 +14,7 @@ export default async function Layout({ children, params }: { children: React.Rea
   // <html> and <body> before React loads. It only covers these two tags' own attributes, nothing inside them.
   return <html lang={lang} dir={L.dir} className={fontClass} suppressHydrationWarning><head><style dangerouslySetInnerHTML={{ __html: themeCss(L) + logoCss() }} /></head>
     <body suppressHydrationWarning className="bg-light-surface text-light-on-surface font-body antialiased selection:bg-light-primary selection:text-light-on-primary min-h-screen flex flex-col">
-      <Json data={org} /><Site ui={ui} lang={lang} wa={waTo ? waTo.slice(1) : null}><Motion on={t.motion !== "off"} /><Analytics ga4={tg.ga4} meta={tg.meta} tiktok={tg.tiktok} clarity={tg.clarity} currency="PKR" /><Steps />
+      <Json data={org} /><Site canAdd={addToCartOn()} ui={ui} lang={lang} wa={waTo ? waTo.slice(1) : null}><Motion on={t.motion !== "off"} /><Analytics ga4={tg.ga4} meta={tg.meta} tiktok={tg.tiktok} clarity={tg.clarity} currency="PKR" /><Steps />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:p-3 focus:bg-light-surface">{ui.skip}</a>
         {!L.enabled && <p className="bg-light-secondary text-light-on-secondary text-center text-body-sm py-1">{ui.previewLang}</p>}
         <div className="bg-light-primary text-light-on-primary"><div className="wrap py-2 flex items-center justify-center gap-gutter-md text-center"><span className="font-label text-label-sm uppercase tracking-widest text-light-secondary">{t.announce}</span><span className="hidden sm:inline font-body text-body-sm opacity-90">· {t.announce2}</span></div></div>
