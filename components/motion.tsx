@@ -3,11 +3,14 @@
 // Nothing here changes the page's content: with animations off, or "reduce motion" on in the visitor's
 // system settings, the site looks the same, just without movement. Effects only move things up and down
 // or change size and opacity, so they work the same in left-to-right and right-to-left languages.
-import { useEffect, useRef } from "react"; import { usePathname } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef } from "react"; import { usePathname } from "next/navigation";
 import gsap from "gsap"; import { ScrollTrigger } from "gsap/ScrollTrigger"; import Lenis from "lenis";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 let live: Lenis | null = null;
+const jump = (y: number) => { live?.scrollTo(y, { immediate: true, force: true }); scrollTo({ top: y, behavior: "instant" }); };
+// One visit to one page in the browser's history (older browsers: just the page's address)
+const visit = () => (window as { navigation?: { currentEntry?: { key: string } | null } }).navigation?.currentEntry?.key ?? location.pathname;
 // Scrolls an element into view, smoothly when smooth scrolling is on, and at once with "reduce motion"
 export function glide(el: Element, block: "start" | "center" = "start") {
   const r = el.getBoundingClientRect(); const gap = block === "center" ? Math.max((innerHeight - r.height) / 2, 90) : 100;
@@ -61,20 +64,43 @@ function build() {
   return () => { undo.forEach((u) => u()); mm.revert(); };
 }
 
+// A new page starts at the top. The back and forward buttons return to the place the customer left.
+// The browser can't be trusted with that last part: it looks for the old place while the page being left is still showing.
+// When that page is short (a cart that was just emptied), the product page came back near its end instead of at the buy box.
+function usePlace(path: string) {
+  const places = useRef(new Map<string, number>()); const now = useRef(""); const shown = useRef(path); const back = useRef(false); const first = useRef(true);
+  useEffect(() => {
+    const note = () => { if (!back.current) places.current.set(now.current, scrollY); };
+    // the address has changed but the old page is still showing, so its place is not noted from here on
+    const pop = () => { if (location.pathname !== shown.current) back.current = true; else { back.current = false; now.current = visit(); } };
+    addEventListener("scroll", note, { passive: true }); addEventListener("popstate", pop);
+    return () => { removeEventListener("scroll", note); removeEventListener("popstate", pop); };
+  }, []);
+  useLayoutEffect(() => {
+    shown.current = path; now.current = visit(); const y = places.current.get(now.current); const went = back.current;
+    if (first.current) { first.current = false; back.current = false; return; }
+    if (!went) { if (!location.hash) jump(0); return; }
+    if (y === undefined) { back.current = false; return; }
+    // Put back now, and held for a moment while the browser makes its own attempt and pictures load. Any touch lets go.
+    jump(y); const until = performance.now() + 400; let id = 0;
+    const stop = () => { cancelAnimationFrame(id); back.current = false; for (const e of HANDS) removeEventListener(e, stop); };
+    const hold = () => { if (Math.abs(scrollY - y) > 1) jump(y); if (performance.now() < until) id = requestAnimationFrame(hold); else stop(); };
+    id = requestAnimationFrame(hold); for (const e of HANDS) addEventListener(e, stop, { passive: true });
+    return stop;
+  }, [path]);
+}
+const HANDS = ["touchstart", "wheel", "keydown", "pointerdown"];
+
 export function Motion({ on }: { on: boolean }) {
-  const path = usePathname(); const lenisRef = useRef<Lenis | null>(null); const first = useRef(true); const back = useRef(false);
+  const path = usePathname(); usePlace(path);
   useEffect(() => {
     if (!on || calm()) return;
     gsap.registerPlugin(ScrollTrigger);
-    const lenis = new Lenis({ lerp: 0.09, anchors: { offset: -100 } }); lenis.on("scroll", ScrollTrigger.update); lenisRef.current = lenis; live = lenis;
+    const lenis = new Lenis({ lerp: 0.09, anchors: { offset: -100 } }); lenis.on("scroll", ScrollTrigger.update); live = lenis;
     const tick = (t: number) => lenis.raf(t * 1000); gsap.ticker.add(tick); gsap.ticker.lagSmoothing(0);
-    const pop = () => { back.current = true; }; addEventListener("popstate", pop);
-    return () => { removeEventListener("popstate", pop); gsap.ticker.remove(tick); lenis.destroy(); lenisRef.current = null; live = null; };
+    return () => { gsap.ticker.remove(tick); lenis.destroy(); live = null; };
   }, [on]);
   useEffect(() => {
-    // a new page starts at the top, like without smooth scrolling (the back button keeps its place)
-    if (!first.current && !back.current && !location.hash) { lenisRef.current?.scrollTo(0, { immediate: true, force: true }); scrollTo(0, 0); }
-    first.current = false; back.current = false;
     if (!on || calm()) return;
     gsap.registerPlugin(ScrollTrigger); let undo: (() => void) | undefined;
     const ctx = gsap.context(() => { undo = build(); });

@@ -32,7 +32,11 @@ export function useLeft(id: number, stock: number | null | undefined, inStock: b
 type Left = ReturnType<typeof useLeft>;
 export function Site({ children, ui, lang, wa = null }: { children: ReactNode; ui: UI; lang: string; wa?: string | null }) {
   const [lines, setLines] = useState<Line[]>([]); const [ready, setReady] = useState(false);
-  useEffect(() => { setLines(read()); setReady(true); try { const c = new URLSearchParams(location.search).get("code"); if (c) localStorage.setItem(CODE, c.slice(0, 40)); } catch {} const f = (e: StorageEvent) => e.key === KEY && setLines(read()); addEventListener("storage", f); return () => removeEventListener("storage", f); }, []);
+  useEffect(() => { setLines(read()); setReady(true); try { const c = new URLSearchParams(location.search).get("code"); if (c) localStorage.setItem(CODE, c.slice(0, 40)); } catch {} const f = (e: StorageEvent) => e.key === KEY && setLines(read()); addEventListener("storage", f);
+    // Phones freeze tabs and pages they keep for the back button, and those miss changes made elsewhere: the bag is read again when one is shown.
+    const again = () => { if (document.visibilityState === "visible") setLines((l) => { const n = read(); return JSON.stringify(n) === JSON.stringify(l) ? l : n; }); };
+    addEventListener("pageshow", again); document.addEventListener("visibilitychange", again);
+    return () => { removeEventListener("storage", f); removeEventListener("pageshow", again); document.removeEventListener("visibilitychange", again); }; }, []);
   // live: units left of each product. Checked once when a product page or the cart opens, then every 30 seconds while it is on screen.
   // Leaving the page stops its timer, and a hidden tab pauses it. Other pages have no timer and use the stock they were rendered with.
   const [live, setLive] = useState<Live>({}); const liveRef = useRef<Live>({}); const lastLive = useRef("");
