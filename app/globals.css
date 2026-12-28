@@ -49,3 +49,12 @@ html.lenis, html.lenis body { height: auto; }
 html[data-review] [data-wa-float] { display: none; }
 /* Phones: lift the WhatsApp button above the product page's Add to Cart bar while the bar is showing. */
 @media (max-width: 1023px) { body:has([data-buybar="on"]) [data-wa-float] { bottom: 5.5rem; } }
+
+/* Free delivery slider: moves the way the language reads. It waits while the mouse is on it, and stands still in the middle for people who ask for less motion. */
+@keyframes slide-ltr { to { transform: translateX(-50%); } }
+@keyframes slide-rtl { to { transform: translateX(50%); } }
+.slide { animation: slide-ltr 30s linear infinite; }
+[dir="rtl"] .slide { animation-name: slide-rtl; }
+[dir="ltr"] .slide { animation-name: slide-ltr; }
+[data-slider]:hover .slide { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .slide { animation: none; width: auto; } .slide > div { min-width: 100%; flex-wrap: wrap; } .slide .slide-copy { display: none; } .slide span { white-space: normal; text-align: center; } }

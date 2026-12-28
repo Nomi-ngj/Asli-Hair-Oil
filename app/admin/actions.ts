@@ -2,7 +2,7 @@
 import crypto from "node:crypto"; import fs from "node:fs/promises"; import path from "node:path"; import sharp from "sharp"; import { PINS } from "@/lib/pins";
 import { redirect } from "next/navigation"; import { revalidatePath } from "next/cache";
 import { db, UPLOADS } from "@/lib/db"; import { moveStock, writeStock } from "@/lib/stock"; import { stockOf } from "@/lib/packs"; import { norm } from "@/lib/discount"; import { checkPassword, endSession, hasAdmin, hashPassword, requireAdmin, requireSuper, startSession } from "@/lib/auth";
-import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
+import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { SLIDER } from "@/lib/slider"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
 import { tags } from "@/lib/analytics"; import { ADD_TO_CART } from "@/lib/add-to-cart";
 const str = (f: FormData, k: string, max = 20000) => { const v = f.get(k); return typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, max) : ""; };
 const done = (url: string, msg = "Saved", bad = false): never => { revalidatePath("/", "layout"); redirect(`${url}${url.includes("?") ? "&" : "?"}${bad ? "error" : "ok"}=${encodeURIComponent(msg)}`); };
@@ -39,6 +39,7 @@ export async function changePassword(f: FormData) {
 }
 export async function savePage(f: FormData) {
   await requireAdmin(); const page = str(f, "page"); if (!PAGES[page]) return; const lang = langOf(f); const back = `/admin/pages/${page}?lang=${lang}`;
+  for (const x of PAGES[page].fields) if (x.kind === "color" && str(f, x.name) && !HEX.test(str(f, x.name))) done(back, `${x.label}: use a colour like #10291F`, true);
   // Pictures uploaded right on this page: stored first, then added to Pictures in the same save.
   const ups: Record<string, string> = {};
   for (const x of PAGES[page].fields) if (x.kind === "image") { const up = f.get(`${x.name}__file`); if (up instanceof File && up.size) { const name = await storeImage(up); if (!name) done(back, `${x.label}: ${BADIMG}`, true); ups[x.name] = name!; } }
@@ -147,6 +148,10 @@ export async function togglePin(f: FormData) {
 export async function toggleAddToCart(f: FormData) {
   await requireAdmin(); const on = str(f, "on") === "1", back = str(f, "back") === "/admin/items/product" ? "/admin/items/product" : "/admin";
   setting(ADD_TO_CART, on ? "on" : "off"); done(back, on ? "Add to Cart is on: customers see the button again" : "Add to Cart is off: hidden on the whole site");
+}
+// The free delivery slider's switch, on its own admin page.
+export async function toggleSlider(f: FormData) {
+  await requireAdmin(); const on = str(f, "on") === "1"; setting(SLIDER, on ? "on" : "off"); done(`/admin/pages/slider?lang=${langOf(f)}`, on ? "The slider is on" : "The slider is off: hidden on the whole site");
 }
 // Show a hidden product on the site as "Coming soon" (a card with a badge that cannot be bought), or stop that, straight from the Products list.
 export async function toggleSoon(f: FormData) {

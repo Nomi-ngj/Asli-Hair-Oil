@@ -1,5 +1,5 @@
 // Everything an admin can edit is described here. The admin forms are drawn from this file.
-export type Kind = "text" | "textarea" | "image" | "images" | "number" | "bool" | "select" | "url" | "packs" | "audio" | "video" | "date";
+export type Kind = "text" | "textarea" | "image" | "images" | "number" | "bool" | "select" | "url" | "packs" | "audio" | "video" | "date" | "color";
 // "when" and "unless": the field is shown only for these values (or all but these) of the "format" choice.
 export type Field = { name: string; label: string; kind: Kind; i18n?: boolean; options?: [string, string][]; help?: string; when?: string[]; unless?: string[] };
 export type ItemType = { label: string; plural: string; help: string; title: string; fields: Field[] };
@@ -91,7 +91,8 @@ export const ITEM_TYPES: Record<string, ItemType> = {
   guide: { label: "Guide", plural: "Hair care guides", help: "Articles that help people find the site in Google.", title: "title", fields: [T("title", "Title"), A("excerpt", "Short text"), A("body", "Article", "Start a line with ## to make a heading"), { name: "slug", label: "Web address name", kind: "text", help: "Small letters, numbers and dashes" }, { name: "image", label: "Picture", kind: "image" }, { name: "date", label: "Date", kind: "text", help: "Like 2026-12-31" }, { name: "home", label: "Show on the home page", kind: "bool", help: "Shown in the guides section of the home page, in the order of the Guides list. If no guide is ticked, the home page shows the 3 newest guides." }, ...SEO] },
 };
 
-export type PageField = Field & { def: string };
+// theme: for a colour, the theme colour used while it is left empty
+export type PageField = Field & { def: string; theme?: string };
 const t = (name: string, label: string, def: string): PageField => ({ name, label, kind: "text", i18n: true, def });
 const a = (name: string, label: string, def: string): PageField => ({ name, label, kind: "textarea", i18n: true, def });
 const im = (name: string, label: string, def: string): PageField => ({ name, label, kind: "image", def });
@@ -170,6 +171,12 @@ export const PAGES: Record<string, { label: string; path: string; fields: PageFi
   cart: { label: "Cart and checkout", path: "/cart", fields: [
     t("seo", "Browser title", "Shopping Cart & Checkout — ASLI Naturals"), t("kicker", "Cart: small line", "Step 1 · Apothecary Bag"), t("title", "Cart: title", "Shopping Cart"), t("coKicker", "Checkout: small line", "Step 2 · Delivery & Payment"), t("coTitle", "Checkout: title", "Checkout"), t("customer", "Customer heading", "Customer Information"), t("address", "Address heading", "Delivery Address"), t("payment", "Payment heading", "Payment Method"), t("footNote", "Summary note", "Proudly made in Pakistan."), t("support", "Support contact", "Questions? Message us on WhatsApp."),
     { name: "currency", label: "Currency shown before prices", kind: "text", def: "Rs" },
+  ] },
+  slider: { label: "Free delivery slider", path: "", fields: [
+    { name: "back", label: "Background colour", kind: "color", def: "", theme: "light-secondary" }, { name: "ink", label: "Text colour", kind: "color", def: "", theme: "light-on-secondary" },
+    { ...t("amount", "Text: free from an order amount", "FREE Delivery on Orders of {amount} or more!"), help: "Shown when Shipping has an order amount for free delivery. {amount} becomes that amount" },
+    { ...t("bottles", "Text: free from a number of bottles", "FREE Delivery on {n} or more bottles!"), help: "Shown when Shipping has a number of bottles for free delivery. {n} becomes that number" },
+    { ...t("every", "Text: every order ships free", "FREE Delivery on every order!"), help: "Shown instead when free delivery starts from 1 bottle or an amount of 0" },
   ] },
   site: { label: "Header and footer", path: "", fields: [
     t("brand", "Brand name", "ASLI Naturals"), { name: "logo", label: "Logo / site icon", kind: "image", def: "", help: "Replaces the gold leaf everywhere: header, footer, page tops, the admin, the browser tab, Google results and when the site is saved to a phone. A square picture with a see-through background works best. Empty: the gold leaf" }, t("announce", "Top bar: main", "Proudly made in Pakistan."), t("announce2", "Top bar: second", "11 traditional herbs & 6 pure oils · Small-batch botanical care"),
