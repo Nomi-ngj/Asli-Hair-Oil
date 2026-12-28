@@ -56,5 +56,6 @@ html[data-review] [data-wa-float] { display: none; }
 .slide { animation: slide-ltr 30s linear infinite; }
 [dir="rtl"] .slide { animation-name: slide-rtl; }
 [dir="ltr"] .slide { animation-name: slide-ltr; }
+[data-slider] + [data-slider] { border-top: 1px solid rgb(0 0 0 / 0.15); }
 [data-slider]:hover .slide { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { .slide { animation: none; width: auto; } .slide > div { min-width: 100%; flex-wrap: wrap; } .slide .slide-copy { display: none; } .slide span { white-space: normal; text-align: center; } }

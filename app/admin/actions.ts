@@ -39,7 +39,6 @@ export async function changePassword(f: FormData) {
 }
 export async function savePage(f: FormData) {
   await requireAdmin(); const page = str(f, "page"); if (!PAGES[page]) return; const lang = langOf(f); const back = `/admin/pages/${page}?lang=${lang}`;
-  for (const x of PAGES[page].fields) if (x.kind === "color" && str(f, x.name) && !HEX.test(str(f, x.name))) done(back, `${x.label}: use a colour like #10291F`, true);
   // Pictures uploaded right on this page: stored first, then added to Pictures in the same save.
   const ups: Record<string, string> = {};
   for (const x of PAGES[page].fields) if (x.kind === "image") { const up = f.get(`${x.name}__file`); if (up instanceof File && up.size) { const name = await storeImage(up); if (!name) done(back, `${x.label}: ${BADIMG}`, true); ups[x.name] = name!; } }
@@ -92,6 +91,7 @@ export async function saveItem(f: FormData) {
     else if (x.kind === "audio" || x.kind === "video") { const video = x.kind === "video"; const old = typeof data[x.name] === "string" ? data[x.name] as string : ""; const up = f.get(`${x.name}__file`); let next = v === old ? old : ""; if (up instanceof File && up.size) { const name = video ? await storeVideo(up) : await storeAudio(up); if (!name) done(back, video ? BADVIDEO : BADAUDIO, true); next = name!; } if (old && old !== next) dropFiles.push(old); data[x.name] = next; }
     else if (x.kind === "images") data[x.name] = v.split(",").map(mediaId).filter(Boolean); else if (x.name === "category") data[x.name] = Number(v); else if (x.name === "sizeId") { if (!items("size", defaultLang().code, true).some((s) => String(s.id) === v)) done(back, "Size: choose a size from the list. You can add sizes under Product sizes.", true); data[x.name] = Number(v); }
     else if (x.name === "group" && type === "product") { if (!items("ptype", defaultLang().code, true).some((s) => String(s.id) === v)) done(back, "Product type: choose a type from the list. You can add types under Product types.", true); data[x.name] = Number(v); }
+    else if (x.kind === "color") { if (v && !HEX.test(v)) done(back, `${x.label}: use a colour like #10291F`, true); data[x.name] = v; }
     else if (x.kind === "date") { if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) done(back, `${x.label}: choose a date.`, true); data[x.name] = v; }
     else if (x.kind === "url") { if (v && !/^https?:\/\/\S+$/.test(v)) done(back, "The link must start with https://", true);
       if (x.name === "videoUrl" && v) { const link = await fullVideoLink(v.slice(0, 500)); if (!link) done(back, `Video link: use a link to a video on ${VIDEO_SITES}.`, true); data[x.name] = link; } else data[x.name] = v; } else if (x.name === "slug") { const s = v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); if (!s) done(back, "Enter a web address name with English letters.", true); if ((db().prepare("select id,data from items where type=? and id!=?").all(type, id) as { data: string }[]).some((r) => JSON.parse(r.data).slug === s)) done(back, "That web address name is already used.", true); data[x.name] = s; } else data[x.name] = v; }
@@ -101,6 +101,7 @@ export async function saveItem(f: FormData) {
     if (data.starts && data.expires && String(data.starts) > String(data.expires)) done(back, "The last day is before the start day.", true); }
   if (type === "payment") { if (!["cod", "manual"].includes(String(data.format))) done(back, "How the customer pays: choose one from the list.", true);
     if (data.format === "manual") { data.iban = String(data.iban ?? "").replace(/\s+/g, "").toUpperCase(); if (!data.account && !data.iban) done(back, "Enter the account number, wallet number or IBAN, so customers know where to send the money.", true); if (data.iban && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(String(data.iban))) done(back, "IBAN: this does not look right. It looks like PK64MEZN0099530102308868.", true); } }
+  if (type === "slider" && lang === defaultLang().code && !str(f, "text")) done(back, "Text cannot be empty. To take a slider off the site, hide it.", true);
   if (type === "size") { if (!(Number(data.amount) > 0)) done(back, "Amount: enter a number more than 0, like 500.", true); if (!["ml", "l", "g", "kg", "oz", "pcs"].includes(String(data.unit))) done(back, "Unit: choose one from the list.", true); }
   if (type === "review") {
     // Only what fits the chosen type is kept, like the video for a video review.
@@ -149,9 +150,9 @@ export async function toggleAddToCart(f: FormData) {
   await requireAdmin(); const on = str(f, "on") === "1", back = str(f, "back") === "/admin/items/product" ? "/admin/items/product" : "/admin";
   setting(ADD_TO_CART, on ? "on" : "off"); done(back, on ? "Add to Cart is on: customers see the button again" : "Add to Cart is off: hidden on the whole site");
 }
-// The free delivery slider's switch, on its own admin page.
+// The switch for all sliders together, on the Sliders list.
 export async function toggleSlider(f: FormData) {
-  await requireAdmin(); const on = str(f, "on") === "1"; setting(SLIDER, on ? "on" : "off"); done(`/admin/pages/slider?lang=${langOf(f)}`, on ? "The slider is on" : "The slider is off: hidden on the whole site");
+  await requireAdmin(); const on = str(f, "on") === "1"; setting(SLIDER, on ? "on" : "off"); done("/admin/items/slider", on ? "Sliders are on" : "Sliders are off: hidden on the whole site");
 }
 // Show a hidden product on the site as "Coming soon" (a card with a badge that cannot be bought), or stop that, straight from the Products list.
 export async function toggleSoon(f: FormData) {

@@ -1,4 +1,4 @@
-import Link from "next/link"; import { notFound } from "next/navigation"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { requireAdmin } from "@/lib/auth"; import { defaultLang, img, items, media, settings } from "@/lib/content"; import { Input, LangTabs, Note, pickLang, Title, type SP } from "@/lib/admin-view"; import { SliderSwitch } from "@/components/slider-switch"; import { savePage } from "../../../actions";
+import Link from "next/link"; import { notFound, redirect } from "next/navigation"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { requireAdmin } from "@/lib/auth"; import { defaultLang, img, items, media, settings } from "@/lib/content"; import { Input, LangTabs, Note, pickLang, Title, type SP } from "@/lib/admin-view"; import { savePage } from "../../../actions";
 // Pictures that show on a page but belong to a list (each product, ingredient, guide or review has its own).
 // They are shown here with a link to each one, so every picture on a page can be found from that page.
 const LISTS: Record<string, [type: string, where: string][]> = {
@@ -12,11 +12,11 @@ const LISTS: Record<string, [type: string, where: string][]> = {
 };
 const firstPic = (d: Record<string, any>) => d.homeImage ?? d.image ?? d.images?.[0];
 export default async function P({ params, searchParams }: { params: Promise<{ page: string }>; searchParams: SP }) {
-  await requireAdmin(); const { page } = await params; const P = Object.hasOwn(PAGES, page) ? PAGES[page] : null; if (!P) notFound(); const sp = await searchParams; const lang = pickLang(sp.lang); const d = defaultLang().code;
+  await requireAdmin(); const { page } = await params; if (page === "slider") redirect("/admin/items/slider"); const P = Object.hasOwn(PAGES, page) ? PAGES[page] : null; if (!P) notFound(); const sp = await searchParams; const lang = pickLang(sp.lang); const d = defaultLang().code;
   const pics = P.fields.filter((f) => f.kind === "image"), texts = P.fields.filter((f) => f.kind !== "image");
   const value = (f: (typeof P.fields)[number]) => f.i18n ? undefined : settings()[`page.${page}.${f.name}`] ?? (f.kind === "image" ? media().find((m) => m.key === f.def)?.id : f.def);
   const lists = (LISTS[page] ?? []).map(([type, where]) => ({ type, where, label: ITEM_TYPES[type]?.plural ?? type, list: items(type, d, true).map((i) => ({ id: i.id, name: i.t(ITEM_TYPES[type]?.title ?? "name") || `#${i.id}`, pic: img(firstPic(i.data), d) })) }));
-  return <><Title help={page === "slider" ? "The moving line at the top of the website. The switch and colours are shared by all languages; the texts are for each language." : "Pictures and numbers are shared by all languages."}>{P.label}</Title><Note sp={sp} /><LangTabs lang={lang} href={`/admin/pages/${page}`} />{page === "slider" && <SliderSwitch lang={lang} />}
+  return <><Title help="Pictures and numbers are shared by all languages.">{P.label}</Title><Note sp={sp} /><LangTabs lang={lang} href={`/admin/pages/${page}`} />
     <form key={lang} action={savePage} className="card p-5 flex flex-col gap-5"><input type="hidden" name="page" value={page} /><input type="hidden" name="lang" value={lang} />
       {pics.length > 0 && <section aria-labelledby="pics" className="flex flex-col gap-5 pb-5 border-b border-light-outline-variant"><div><h2 id="pics" className="font-headline text-headline-sm">Pictures on this page</h2><p className="text-body-sm text-light-on-surface-variant">Upload a new picture or choose one from Pictures, then press Save. An uploaded picture is also added to Pictures.</p></div>
         {pics.map((f) => <Input key={f.name} f={f} lang={lang} tkey={`page.${page}.${f.name}`} def={f.def} value={value(f)} optional={!f.def} upload />)}</section>}

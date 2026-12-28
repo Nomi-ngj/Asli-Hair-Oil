@@ -1,7 +1,7 @@
 import "../globals.css";
 import { notFound } from "next/navigation"; import Link from "next/link";
 import { defaultLang, items, languages, pageText } from "@/lib/content"; import { themeCss } from "@/lib/theme"; import { fontClass } from "@/lib/fonts"; import { currentAdmin } from "@/lib/auth";
-import { base, Json, logoCss, logoUrl } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui"; import { Motion } from "@/components/motion"; import { shopNumber, socialUrl } from "@/lib/whatsapp"; import { MessageCircle } from "lucide-react"; import { Analytics } from "@/components/analytics"; import { tags } from "@/lib/analytics"; import { addToCartOn } from "@/lib/add-to-cart"; import { DeliverySlider } from "@/components/delivery-slider"; import { sliderColors, sliderLines, sliderOn } from "@/lib/slider"; import { Steps } from "@/components/steps";
+import { base, Json, logoCss, logoUrl } from "@/lib/seo"; import { Header, Site } from "@/components/cart"; import { Leaf } from "@/components/ui"; import { Motion } from "@/components/motion"; import { shopNumber, socialUrl } from "@/lib/whatsapp"; import { MessageCircle } from "lucide-react"; import { Analytics } from "@/components/analytics"; import { tags } from "@/lib/analytics"; import { addToCartOn } from "@/lib/add-to-cart"; import { DeliverySlider } from "@/components/delivery-slider"; import { slides } from "@/lib/slider"; import { Steps } from "@/components/steps";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }) { const { lang } = await params; const l = languages().some((x) => x.code === lang) ? lang : defaultLang().code; const t = pageText("home", l); return { metadataBase: new URL(await base()), title: t.seo, description: t.seoDesc, icons: { icon: logoUrl(), apple: logoUrl() } }; }
 export default async function Layout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
@@ -17,7 +17,7 @@ export default async function Layout({ children, params }: { children: React.Rea
       <Json data={org} /><Site canAdd={addToCartOn()} ui={ui} lang={lang} wa={waTo ? waTo.slice(1) : null}><Motion on={t.motion !== "off"} /><Analytics ga4={tg.ga4} meta={tg.meta} tiktok={tg.tiktok} clarity={tg.clarity} currency="PKR" /><Steps />
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:p-3 focus:bg-light-surface">{ui.skip}</a>
         {!L.enabled && <p className="bg-light-secondary text-light-on-secondary text-center text-body-sm py-1">{ui.previewLang}</p>}
-        {sliderOn() && <DeliverySlider lines={sliderLines(lang)} colors={sliderColors()} />}
+        {slides(lang).map((s) => <DeliverySlider key={s.id} text={s.text} colors={s.colors} />)}
         <div className="bg-light-primary text-light-on-primary"><div className="wrap py-2 flex items-center justify-center gap-gutter-md text-center"><span className="font-label text-label-sm uppercase tracking-widest text-light-secondary">{t.announce}</span><span className="hidden sm:inline font-body text-body-sm opacity-90">· {t.announce2}</span></div></div>
         <Header brand={t.brand} langs={all.filter((l) => l.enabled || l.code === lang).map(({ code, name, dir }) => ({ code, name, dir }))} />
         <main id="main" className="flex-1">{children}</main>

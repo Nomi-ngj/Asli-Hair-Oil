@@ -18,7 +18,7 @@ const SECTIONS: NavSection[] = [
   { title: "About", items: [page("about", "About page text and pictures"), list("value", "Brand values")] },
   { title: "Contact", items: [page("contact", "Contact page text and pictures"), list("faq"), { href: "/admin/messages", label: "Messages" }] },
   { title: "Guides", items: [page("guides", "Guides page text and pictures"), list("guide", "Guides")] },
-  { title: "Header and footer", items: [page("site", "Header, footer and logo"), page("slider"), list("social"), page("ui")] },
+  { title: "Header and footer", items: [page("site", "Header, footer and logo"), list("slider"), list("social"), page("ui")] },
   { title: "Pages", items: [page("track"), list("policy")] },
   { title: "Site-wide", items: [{ href: "/admin/seo", label: "Search engines (SEO)" }, { href: "/admin/media", label: "Pictures" }, { href: "/admin/theme", label: "Colours and fonts" }, { href: "/admin/languages", label: "Languages" }, { href: "/admin/translations", label: "Translations" }] },
   { title: "You", items: [{ href: "/admin/account", label: "Password" }] },
