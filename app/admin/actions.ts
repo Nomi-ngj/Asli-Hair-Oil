@@ -2,7 +2,7 @@
 import crypto from "node:crypto"; import fs from "node:fs/promises"; import path from "node:path"; import sharp from "sharp"; import { PINS } from "@/lib/pins";
 import { redirect } from "next/navigation"; import { revalidatePath } from "next/cache";
 import { db, UPLOADS } from "@/lib/db"; import { moveStock, writeStock } from "@/lib/stock"; import { stockOf } from "@/lib/packs"; import { norm } from "@/lib/discount"; import { checkPassword, endSession, hasAdmin, hashPassword, requireAdmin, requireSuper, startSession } from "@/lib/auth";
-import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { SLIDER } from "@/lib/slider"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
+import { defaultLang, items, languages, money, text, type Media } from "@/lib/content"; import { ITEM_TYPES, PAGES } from "@/lib/schema"; import { COLORS, HEX } from "@/lib/theme-defaults"; import { fontNames } from "@/lib/theme"; import { BUILTIN } from "@/lib/fonts"; import { cities, ship } from "@/lib/shipping"; import { SLIDER } from "@/lib/slider"; import { fillPictureAlts } from "@/lib/picture-alts"; import { limited } from "@/lib/limit"; import { allTexts, progress } from "@/lib/admin-view"; import { bundles, MAX_PACK } from "@/lib/packs"; import { isStatus } from "@/lib/orders"; import { isPay, PAY_NAMES } from "@/lib/pay"; import { phoneNumber, pretty } from "@/lib/phone"; import { feeFor } from "@/lib/shipping"; import { videoLink, VIDEO_SITES } from "@/lib/video";
 import { tags } from "@/lib/analytics"; import { ADD_TO_CART } from "@/lib/add-to-cart";
 const str = (f: FormData, k: string, max = 20000) => { const v = f.get(k); return typeof v === "string" ? v.replace(/\r\n/g, "\n").trim().slice(0, max) : ""; };
 const done = (url: string, msg = "Saved", bad = false): never => { revalidatePath("/", "layout"); redirect(`${url}${url.includes("?") ? "&" : "?"}${bad ? "error" : "ok"}=${encodeURIComponent(msg)}`); };
@@ -122,6 +122,7 @@ export async function saveItem(f: FormData) {
     else id = Number(db().prepare("insert into items(type,sort,published,data) values(?,(select coalesce(max(sort),-1)+1 from items where type=?),?,?)").run(type, type, f.get("published") === "on" ? 1 : 0, JSON.stringify(data)).lastInsertRowid);
     for (const x of T.fields) if (x.i18n && f.has(x.name)) saveText(`item.${id}.${x.name}`, lang, str(f, x.name));
     if (stockSet?.touched) writeStock(id, stockSet.next, "edit");
+    fillPictureAlts(db()); // a picture uploaded here gets its description in every language
   }).immediate();
   for (const a of dropFiles) await dropFile(a);
   done(`/admin/items/${type}/${id}?lang=${lang}`);
