@@ -14,7 +14,7 @@ const SECTIONS: NavSection[] = [
   { title: "Products", items: [page("shop", "Products page text and pictures"), list("product", "Products"), list("ptype"), list("size"), page("offtag"), page("product", "Product page text (shared)"), list("benefit", "Benefits"), list("step", "How to use"), list("preview", "Ingredient summary"), list("upcoming", "Coming soon products")] },
   { title: "Customer reviews", items: [list("review", "Reviews"), page("reviews", "Reviews section text")] },
   { title: "Ingredients", items: [page("ingredients", "Ingredients page text and pictures"), list("ingredient"), list("category")] },
-  { title: "Cart and checkout", items: [page("cart", "Cart and checkout text"), list("payment"), list("coupon"), { href: "/admin/shipping", label: "Shipping" }, { href: "/admin/places", label: "Countries and places" }] },
+  { title: "Cart and checkout", items: [page("cart", "Cart and checkout text"), list("cofield"), list("payment"), list("coupon"), { href: "/admin/shipping", label: "Shipping" }, { href: "/admin/places", label: "Countries and places" }] },
   { title: "About", items: [page("about", "About page text and pictures"), list("value", "Brand values")] },
   { title: "Contact", items: [page("contact", "Contact page text and pictures"), list("faq"), { href: "/admin/messages", label: "Messages" }] },
   { title: "Guides", items: [page("guides", "Guides page text and pictures"), list("guide", "Guides")] },

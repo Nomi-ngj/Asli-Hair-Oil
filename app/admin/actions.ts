@@ -103,6 +103,7 @@ export async function saveItem(f: FormData) {
     if (data.starts && data.expires && String(data.starts) > String(data.expires)) done(back, "The last day is before the start day.", true); }
   if (type === "payment") { if (!["cod", "manual"].includes(String(data.format))) done(back, "How the customer pays: choose one from the list.", true);
     if (data.format === "manual") { data.iban = String(data.iban ?? "").replace(/\s+/g, "").toUpperCase(); if (!data.account && !data.iban) done(back, "Enter the account number, wallet number or IBAN, so customers know where to send the money.", true); if (data.iban && !/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(String(data.iban))) done(back, "IBAN: this does not look right. It looks like PK64MEZN0099530102308868.", true); } }
+  if (type === "cofield") { if (!["text", "long", "number", "choice", "tick"].includes(String(data.format))) done(back, "Type of answer: choose one from the list.", true); if (lang === defaultLang().code) { if (!str(f, "label")) done(back, "Question or label cannot be empty.", true); if (data.format === "choice" && str(f, "options").split("\n").filter((x) => x.trim()).length < 2) done(back, "Choices: enter at least 2, one on each line.", true); } }
   if (type === "slider" && lang === defaultLang().code && !str(f, "text")) done(back, "Text cannot be empty. To take a slider off the site, hide it.", true);
   if (type === "size") { if (!(Number(data.amount) > 0)) done(back, "Amount: enter a number more than 0, like 500.", true); if (!["ml", "l", "g", "kg", "oz", "pcs"].includes(String(data.unit))) done(back, "Unit: choose one from the list.", true); }
   if (type === "review") {
@@ -298,13 +299,13 @@ export async function setPayment(f: FormData) {
 export async function setMessage(f: FormData) { await requireAdmin(); db().prepare("update messages set done=1-done where id=?").run(Number(str(f, "id"))); done("/admin/messages"); }
 
 // Customer details of an order. Every change is kept with its time and the old and new value.
-const FIELDS: [string, string, number][] = [["fullName", "Name", 200], ["phone", "Phone", 40], ["email", "Email", 200], ["city", "City", 200], ["area", "Area", 100], ["address", "Street address", 400], ["postalCode", "Postal code", 20], ["whatsapp", "WhatsApp", 40], ["adminNote", "Private note", 1000]];
+const FIELDS: [string, string, number][] = [["fullName", "Name", 200], ["phone", "Phone", 40], ["email", "Email", 200], ["city", "City", 200], ["area", "Area", 100], ["address", "House no. and street", 400], ["landmark", "Famous place", 200], ["postalCode", "Postal code", 20], ["whatsapp", "WhatsApp", 40], ["adminNote", "Private note", 1000]];
 export async function editOrder(f: FormData) {
   await requireAdmin(); const id = Number(str(f, "id")); const back = orderBack(f); const o = db().prepare("select * from orders where id=?").get(id) as Record<string, any> | undefined; if (!o) return done(back, "That order no longer exists.", true);
   const c = JSON.parse(o.customer); const next: Record<string, string> = {};
   for (const [k, , max] of FIELDS) next[k] = str(f, k, max);
-  for (const k of ["fullName", "phone", "email", "city", "area", "address", "postalCode"]) if (!next[k]) return done(back, `${o.ref}: ${FIELDS.find((x) => x[0] === k)![1]} cannot be empty.`, true);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) return done(back, `${o.ref}: enter a correct email.`, true);
+  for (const k of ["fullName", "phone", "city"]) if (!next[k]) return done(back, `${o.ref}: ${FIELDS.find((x) => x[0] === k)![1]} cannot be empty.`, true);
+  if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) return done(back, `${o.ref}: enter a correct email.`, true);
   const phone = phoneNumber(next.phone); if (!phone) return done(back, `${o.ref}: enter a mobile number like 0300 1234567, or a foreign number starting with +.`, true); next.phone = pretty(phone);
   if (next.whatsapp) { const wa = phoneNumber(next.whatsapp); if (!wa) return done(back, `${o.ref}: WhatsApp: enter a mobile number like 0300 1234567, or a foreign number starting with +.`, true); next.whatsapp = pretty(wa); } else if (c.whatsapp) next.whatsapp = next.phone; // empty: messages go to the phone number
   const now = new Date().toISOString().slice(0, 19).replace("T", " "); const changes = JSON.parse(o.changes || "[]") as { at: string; field: string; from: string; to: string }[];

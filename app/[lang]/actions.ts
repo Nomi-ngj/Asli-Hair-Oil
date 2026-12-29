@@ -1,6 +1,6 @@
 "use server";
 import crypto from "node:crypto";
-import { db } from "@/lib/db"; import { items, languages, defaultLang } from "@/lib/content"; import { feeFor } from "@/lib/shipping"; import { limited, waitFor, failed } from "@/lib/limit"; import { bundles, packMix, packsOf } from "@/lib/packs"; import { findCode, discountOf, type Rule, type CodeError } from "@/lib/coupons"; import { moveStock } from "@/lib/stock"; import { digits, isStatus, type History, type Status } from "@/lib/orders"; import { phoneWith, prettyWith } from "@/lib/phone"; import { allCountries, countryName, dialOf, DEFAULT_DIAL } from "@/lib/places"; import { clean } from "@/lib/analytics"; import { codeOf, isVid } from "@/lib/visitor"; import { saveProof, dropProof, proofsOf } from "@/lib/proofs"; import { isPay, PAY_NAMES, type PayStatus } from "@/lib/pay";
+import { db } from "@/lib/db"; import { items, languages, defaultLang } from "@/lib/content"; import { feeFor } from "@/lib/shipping"; import { limited, waitFor, failed } from "@/lib/limit"; import { bundles, packMix, packsOf } from "@/lib/packs"; import { findCode, discountOf, type Rule, type CodeError } from "@/lib/coupons"; import { moveStock } from "@/lib/stock"; import { digits, isStatus, type History, type Status } from "@/lib/orders"; import { phoneWith, prettyWith } from "@/lib/phone"; import { allCountries, countryName, dialOf, DEFAULT_DIAL } from "@/lib/places"; import { clean } from "@/lib/analytics"; import { codeOf, isVid } from "@/lib/visitor"; import { checkoutConfig, extraFields } from "@/lib/checkout-fields"; import { saveProof, dropProof, proofsOf } from "@/lib/proofs"; import { isPay, PAY_NAMES, type PayStatus } from "@/lib/pay";
 const s = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 export async function sendMessage(f: Record<string, string>): Promise<{ ok?: boolean; error?: string }> {
@@ -19,13 +19,20 @@ export async function placeOrder(langIn: string, cart: { id: number; pack?: numb
   if (await limited("order", 10)) return { error: "many" };
   const lang = languages().find((l) => l.code === langIn)?.code ?? defaultLang().code;
   const land = allCountries().find((c) => c.code === f?.country && c.ship); if (!land) return { error: "form" }; // a country you deliver to (Countries and places in admin)
-  const customer = { country: countryName(land, "en"), countryCode: land.code, fullName: s(f?.fullName), email: s(f?.email), phone: s(f?.phone), address: s(f?.address, 400), city: s(f?.city === "__other" ? f?.cityOther : f?.city), area: s(f?.area === "__other" ? f?.areaOther : f?.area, 100), postalCode: s(f?.postalCode, 20) };
-  if (Object.values(customer).some((v) => !v) || !okEmail(customer.email)) return { error: "form" };
+  // which fields are shown and required is set in admin (Checkout fields). A hidden field is never saved, even if it is sent.
+  const cfg = checkoutConfig(); const noHouse = cfg.address.show && cfg.noHouse && f?.noHouse === "on"; const area = s(f?.area === "__other" ? f?.areaOther : f?.area, 100);
+  const customer = { country: countryName(land, "en"), countryCode: land.code, fullName: s(f?.fullName), email: cfg.email.show ? s(f?.email) : "", phone: s(f?.phone), address: cfg.address.show && !noHouse ? s(f?.address, 400) : "", landmark: noHouse ? s(f?.landmark) : "", city: s(f?.city === "__other" ? f?.cityOther : f?.city), area: cfg.area.show ? area : "", postalCode: cfg.postalCode.show ? s(f?.postalCode, 20) : "" };
+  if (!customer.fullName || !customer.phone || !customer.city || (cfg.email.req && !customer.email) || (customer.email && !okEmail(customer.email)) || (cfg.area.req && !customer.area) || (cfg.address.req && !(noHouse ? customer.landmark : customer.address)) || (cfg.postalCode.req && !customer.postalCode)) return { error: "form" };
+  // the shop's own fields, saved with the label they had at the time
+  const extra: { label: string; value: string }[] = [];
+  for (const x of extraFields(lang)) { const v = s(f?.[x.name], x.kind === "long" ? 1000 : 200); if (!v) { if (x.req) return { error: "form" }; continue; } if ((x.kind === "choice" && !x.options.some((o) => o.value === v)) || (x.kind === "number" && !Number.isFinite(Number(v)))) return { error: "form" }; extra.push({ label: x.own, value: x.kind === "tick" ? "Yes" : v }); }
   // the number with the country code chosen next to it (Pakistan when none), saved as +92 3XX XXXXXXX or +971 501234567
   const pd = dialOf(s(f?.phoneCc, 4)) ?? dialOf(DEFAULT_DIAL), wd = dialOf(s(f?.whatsappCc, 4)) ?? pd;
   const mobile = phoneWith(pd, customer.phone); if (!mobile) return { error: "phone" }; customer.phone = prettyWith(mobile, pd);
   // WhatsApp messages about the order go to this number. Ticked "same as this phone number": the phone number.
-  const wa = f?.waSame === "on" ? mobile : phoneWith(wd, s(f?.whatsapp, 40)); if (!wa) return { error: f?.whatsapp ? "phone" : "form" }; const whatsapp = prettyWith(wa, f?.waSame === "on" ? pd : wd);
+  // Hidden, or optional and left empty: the phone number too.
+  const typed = cfg.whatsapp.show ? s(f?.whatsapp, 40) : "", same = f?.waSame === "on" || (!cfg.whatsapp.req && !typed);
+  const wa = same ? mobile : phoneWith(wd, typed); if (!wa) return { error: typed ? "phone" : "form" }; const whatsapp = prettyWith(wa, same ? pd : wd);
   if (!Array.isArray(cart) || !cart.length || cart.length > 50) return { error: "form" };
   const products = items("product", lang); const seen = new Set<string>(); const lines: { id: number; name: string; size: string; pack: number; price: number | null; qty: number }[] = [];
   for (const c of cart) { // prices always come from the database, never from the browser
@@ -46,7 +53,7 @@ export async function placeOrder(langIn: string, cart: { id: number; pack?: numb
   let src = ""; try { src = JSON.stringify(clean(JSON.parse(String(f?.src ?? "{}")))); } catch {} // where the customer came from (ad, search, social)
   // Stock (in bottles) is checked and taken off in the same step as saving the order, so two customers cannot buy the last bottle.
   const ok = db().transaction(() => { if (!moveStock(lines, -1, "order", ref)) return false;
-    db().prepare("insert into orders(ref,customer,lines,subtotal,shipping,total,payment,lang,history,updated,src,code,discount,proofs,paystatus,visitor) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(ref, JSON.stringify({ ...customer, whatsapp }), JSON.stringify(lines), subtotal, ship, after === null || ship === null ? null : after + ship, pay?.t("name") ?? "", lang, JSON.stringify([{ status: "new", at: now }]), now, src, code, discount, JSON.stringify(proof ? [{ file: proof, at: now }] : []), manual ? "pending" : "", isVid(f?.vid) ? codeOf(f.vid) : ""); return true; }).immediate();
+    db().prepare("insert into orders(ref,customer,lines,subtotal,shipping,total,payment,lang,history,updated,src,code,discount,proofs,paystatus,visitor) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(ref, JSON.stringify({ ...customer, whatsapp, ...(extra.length ? { extra } : {}) }), JSON.stringify(lines), subtotal, ship, after === null || ship === null ? null : after + ship, pay?.t("name") ?? "", lang, JSON.stringify([{ status: "new", at: now }]), now, src, code, discount, JSON.stringify(proof ? [{ file: proof, at: now }] : []), manual ? "pending" : "", isVid(f?.vid) ? codeOf(f.vid) : ""); return true; }).immediate();
   if (!ok) { if (proof) await dropProof(proof); return { error: "stock" }; }
   return { ref };
 }
