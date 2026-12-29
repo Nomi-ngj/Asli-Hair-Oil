@@ -1,6 +1,6 @@
 "use server";
 import crypto from "node:crypto";
-import { db } from "@/lib/db"; import { items, languages, defaultLang } from "@/lib/content"; import { feeFor } from "@/lib/shipping"; import { limited, waitFor, failed } from "@/lib/limit"; import { bundles } from "@/lib/packs"; import { findCode, discountOf, type Rule, type CodeError } from "@/lib/coupons"; import { moveStock } from "@/lib/stock"; import { digits, isStatus, type History, type Status } from "@/lib/orders"; import { phoneWith, prettyWith } from "@/lib/phone"; import { allCountries, countryName, dialOf, DEFAULT_DIAL } from "@/lib/places"; import { clean } from "@/lib/analytics"; import { codeOf, isVid } from "@/lib/visitor"; import { saveProof, dropProof, proofsOf } from "@/lib/proofs"; import { isPay, PAY_NAMES, type PayStatus } from "@/lib/pay";
+import { db } from "@/lib/db"; import { items, languages, defaultLang } from "@/lib/content"; import { feeFor } from "@/lib/shipping"; import { limited, waitFor, failed } from "@/lib/limit"; import { bundles, packMix, packsOf } from "@/lib/packs"; import { findCode, discountOf, type Rule, type CodeError } from "@/lib/coupons"; import { moveStock } from "@/lib/stock"; import { digits, isStatus, type History, type Status } from "@/lib/orders"; import { phoneWith, prettyWith } from "@/lib/phone"; import { allCountries, countryName, dialOf, DEFAULT_DIAL } from "@/lib/places"; import { clean } from "@/lib/analytics"; import { codeOf, isVid } from "@/lib/visitor"; import { saveProof, dropProof, proofsOf } from "@/lib/proofs"; import { isPay, PAY_NAMES, type PayStatus } from "@/lib/pay";
 const s = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const okEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 export async function sendMessage(f: Record<string, string>): Promise<{ ok?: boolean; error?: string }> {
@@ -31,7 +31,8 @@ export async function placeOrder(langIn: string, cart: { id: number; pack?: numb
   for (const c of cart) { // prices always come from the database, never from the browser
     const p = products.find((x) => x.id === c?.id); const pack = c?.pack ?? 1; if (!p || !p.data.inStock || !Number.isInteger(pack) || seen.has(`${p.id}-${pack}`) || !Number.isInteger(c.qty) || c.qty < 1 || c.qty > 99) return { error: "form" };
     const price = pack === 1 ? p.data.price as number | null : p.data.price == null ? undefined : bundles(p.data.packs).find((x) => x.n === pack)?.price; if (price === undefined) return { error: "form" };
-    seen.add(`${p.id}-${pack}`); lines.push({ id: p.id, name: p.t("name"), size: p.t("size"), pack, price, qty: c.qty });
+    seen.add(`${p.id}-${pack}`); // single bottles are charged, and saved on the order, as the packs they make up (2 bottles = one 2-bottle pack)
+    for (const x of pack === 1 && price !== null ? packMix(c.qty, packsOf(p.data)) : [{ n: pack, price, qty: c.qty }]) { const same = lines.find((l) => l.id === p.id && l.pack === x.n); if (same) same.qty += x.qty; else lines.push({ id: p.id, name: p.t("name"), size: p.t("size"), pack: x.n, price: x.price, qty: x.qty }); }
   }
   const methods = items("payment", lang); const pay = methods.find((p) => String(p.id) === f.payment); if (methods.length && !pay) return { error: "form" };
   const manual = pay?.data.format === "manual"; // paid by transfer: the screenshot is checked in admin

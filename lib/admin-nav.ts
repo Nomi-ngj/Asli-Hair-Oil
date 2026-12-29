@@ -11,7 +11,7 @@ const list = (k: string, label?: string): NavItem => ({ href: `/admin/items/${k}
 const SECTIONS: NavSection[] = [
   { title: "Orders and sales", items: [{ href: "/admin/orders", label: "Orders" }, { href: "/admin/sales", label: "Sales" }, { href: "/admin/stock", label: "Stock" }, { href: "/admin/analytics", label: "Analytics" }, { href: "/admin/activity", label: "Visitor activity" }, page("whatsapp")] },
   { title: "Home", items: [page("home", "Home page text and pictures"), list("point", "Product points"), list("why", "Why us")] },
-  { title: "Products", items: [page("shop", "Products page text and pictures"), list("product", "Products"), list("ptype"), list("size"), page("product", "Product page text (shared)"), list("benefit", "Benefits"), list("step", "How to use"), list("preview", "Ingredient summary"), list("upcoming", "Coming soon products")] },
+  { title: "Products", items: [page("shop", "Products page text and pictures"), list("product", "Products"), list("ptype"), list("size"), page("offtag"), page("product", "Product page text (shared)"), list("benefit", "Benefits"), list("step", "How to use"), list("preview", "Ingredient summary"), list("upcoming", "Coming soon products")] },
   { title: "Customer reviews", items: [list("review", "Reviews"), page("reviews", "Reviews section text")] },
   { title: "Ingredients", items: [page("ingredients", "Ingredients page text and pictures"), list("ingredient"), list("category")] },
   { title: "Cart and checkout", items: [page("cart", "Cart and checkout text"), list("payment"), list("coupon"), { href: "/admin/shipping", label: "Shipping" }, { href: "/admin/places", label: "Countries and places" }] },

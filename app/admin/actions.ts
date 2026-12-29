@@ -39,6 +39,7 @@ export async function changePassword(f: FormData) {
 }
 export async function savePage(f: FormData) {
   await requireAdmin(); const page = str(f, "page"); if (!PAGES[page]) return; const lang = langOf(f); const back = `/admin/pages/${page}?lang=${lang}`;
+  for (const x of PAGES[page].fields) if (x.kind === "color" && str(f, x.name) && !HEX.test(str(f, x.name))) done(back, `${x.label}: use a colour like #10291F`, true);
   // Pictures uploaded right on this page: stored first, then added to Pictures in the same save.
   const ups: Record<string, string> = {};
   for (const x of PAGES[page].fields) if (x.kind === "image") { const up = f.get(`${x.name}__file`); if (up instanceof File && up.size) { const name = await storeImage(up); if (!name) done(back, `${x.label}: ${BADIMG}`, true); ups[x.name] = name!; } }
@@ -50,7 +51,7 @@ export async function savePage(f: FormData) {
         if (old) { const d = defaultLang().code, was = db().prepare("select label from media where id=?").get(old) as { label: string }; db().prepare("insert or ignore into texts(key,lang,value) values(?,?,?)").run(`media.${id}.alt`, d, text(`media.${old}.alt`, d, was.label)); db().prepare("insert or ignore into texts(key,lang,value) select ?, lang, value from texts where key=?").run(`media.${id}.alt`, `media.${old}.alt`); } else { const d = defaultLang().code; db().prepare("insert or ignore into texts(key,lang,value) values(?,?,?)").run(`media.${id}.alt`, d, text("page.site.brand", d, "ASLI Naturals")); db().prepare("insert or ignore into texts(key,lang,value) select ?, lang, value from texts where key='page.site.brand'").run(`media.${id}.alt`); } // a spot that had no picture: described with the brand name, in every language
         setting(k, String(id));
       } else { const m = mediaId(v); if (m) setting(k, String(m)); else if (!x.def) db().prepare("delete from settings where key=?").run(k); } // empty: only pictures that may be left empty
-    } else if (x.kind === "number") setting(k, num(v) === null ? "" : String(num(v))); else setting(k, v); } })();
+    } else if (x.kind === "color") { if (!v || HEX.test(v)) setting(k, v); } else if (x.kind === "number") setting(k, num(v) === null ? "" : String(num(v))); else setting(k, v); } })();
   done(back);
 }
 // Ad and statistics tags. Each is checked against its usual format, so nothing else can be put on the site.

@@ -7,7 +7,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 export default async function Layout({ children, params }: { children: React.ReactNode; params: Promise<{ lang: string }> }) {
   const { lang } = await params; const all = languages(); const L = all.find((l) => l.code === lang);
   const admin = !!(await currentAdmin()); if (!L || (!L.enabled && !admin)) notFound(); const tg = tags();
-  const t = pageText("site", lang), ui = pageText("ui", lang), wa = pageText("whatsapp", lang), shop = shopNumber(), waTo = wa.chat !== "off" ? shop : null; const a = "font-body text-body-md opacity-90 hover:text-light-secondary transition-colors";
+  const t = pageText("site", lang), off = pageText("offtag", lang), ui: Record<string, string> = { ...pageText("ui", lang), offText: off.text, offBack: off.back, offInk: off.ink }, wa = pageText("whatsapp", lang), shop = shopNumber(), waTo = wa.chat !== "off" ? shop : null; const a = "font-body text-body-md opacity-90 hover:text-light-secondary transition-colors";
   const root = await base(), same = items("social", lang).map(socialUrl).filter(Boolean), guides = items("guide", lang).length > 0;
   const org = { "@graph": [{ "@type": "Organization", "@id": `${root}/#org`, name: t.brand, url: root, logo: `${root}${logoUrl()}`, areaServed: "PK", ...(same.length ? { sameAs: same } : {}) }, { "@type": "WebSite", "@id": `${root}/#site`, name: t.brand, url: `${root}/${lang}`, inLanguage: lang, publisher: { "@id": `${root}/#org` } }] };
   // suppressHydrationWarning: browser extensions (Grammarly, password managers, colour pickers) add attributes to
