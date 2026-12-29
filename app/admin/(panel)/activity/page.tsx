@@ -1,4 +1,4 @@
-import Link from "next/link"; import { db } from "@/lib/db"; import { requireAdmin } from "@/lib/auth"; import { defaultLang, items } from "@/lib/content"; import { Note, one, Title, type SP } from "@/lib/admin-view"; import { KEEP_DAYS, type Step, type StepData } from "@/lib/steps"; import { readCode } from "@/lib/visitor";
+import Link from "next/link"; import { db } from "@/lib/db"; import { requireAdmin } from "@/lib/auth"; import { defaultLang, items } from "@/lib/content"; import { Note, one, Title, type SP } from "@/lib/admin-view"; import { KEEP_DAYS, type Step, type StepData } from "@/lib/steps"; import { readCode } from "@/lib/visitor"; import { oldSlugs } from "@/lib/old-links";
 // What each visitor did on the site, step by step. Search by the visitor code (from the cart page) or an order number.
 const pk = (at: string, o: Intl.DateTimeFormatOptions) => new Date(at.replace(" ", "T") + "Z").toLocaleString("en-PK", { timeZone: "Asia/Karachi", ...o });
 const day = (at: string) => pk(at, { weekday: "short", day: "numeric", month: "short", year: "numeric" }), time = (at: string) => pk(at, { hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -19,7 +19,7 @@ const GAP = 30 * 60e3; // a longer pause starts a new visit
 export default async function P({ searchParams }: { searchParams: SP }) {
   await requireAdmin(); const sp = await searchParams; const q = (one(sp.q) ?? "").trim().slice(0, 40); const lang = defaultLang().code;
   const products = items("product", lang, true); const pname = (id?: number) => products.find((p) => p.id === id)?.t("name") ?? `product ${id}`;
-  const pageName = (path: string) => { const [, , a = "", b] = path.split("/"); if (a === "product" && b) return `Product: ${products.find((p) => p.data.slug === b)?.t("name") ?? b}`; return b ? `${PAGE[a] ?? a}: ${b}` : PAGE[a] ?? a; };
+  const pageName = (path: string) => { const [, , a = "", b] = path.split("/"); if (a === "product" && b) return `Product: ${(products.find((p) => p.data.slug === b) ?? products.find((p) => oldSlugs(p.data).includes(b)))?.t("name") ?? b}`; return b ? `${PAGE[a] ?? a}: ${b}` : PAGE[a] ?? a; };
   const field = (s = "") => s.split(", ").map((k) => FIELDS[k] ?? (k.startsWith("qb-pack") ? "Pack" : k)).join(", "), why = (s = "") => FAIL[s.replace(/^code: /, "")] ?? s;
   const say = (s: Step): [string, "" | "good" | "bad" | "quiet"] => { let d: StepData = {}; try { d = JSON.parse(s.data); } catch {} const it = `${pname(d.id)}${(d.pack ?? 1) > 1 ? ` (pack of ${d.pack})` : ""}`;
     switch (s.type) {
@@ -48,7 +48,7 @@ export default async function P({ searchParams }: { searchParams: SP }) {
       const low = q.toLowerCase(), num = q.replace(/\D/g, "").replace(/^(0|92)/, ""), found = new Set<string>();
       for (const o of db().prepare("select visitor, customer from orders where visitor!=''").all() as { visitor: string; customer: string }[]) { try { const c = JSON.parse(o.customer); if (String(c.fullName ?? "").toLowerCase().includes(low) || (num.length >= 4 && [c.phone, c.whatsapp].some((p) => String(p ?? "").replace(/\D/g, "").includes(num)))) found.add(o.visitor); } catch {} }
       const ids = products.filter((p) => p.t("name").toLowerCase().includes(low)); const add = (sql: string, ...a: unknown[]) => { for (const x of db().prepare(`select distinct code from steps where ${W} and (${sql})`).all(...a) as { code: string }[]) found.add(x.code); };
-      for (const p of ids) add("json_extract(data,'$.id')=? or path like ?", p.id, `%/product/${p.data.slug}`);
+      for (const p of ids) for (const s of [p.data.slug, ...oldSlugs(p.data)]) add("json_extract(data,'$.id')=? or path like ?", p.id, `%/product/${s}`);
       add("instr(lower(coalesce(json_extract(data,'$.label'),'')),?)>0 or instr(lower(path),?)>0 or instr(lower(code),?)>0", low, low, low);
       rows = rows.filter((r) => found.has(r.code));
     }

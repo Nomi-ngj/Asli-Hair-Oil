@@ -13,7 +13,7 @@ export const ITEM_TYPES: Record<string, ItemType> = {
     T("name", "Name"), T("badge", "Small line above the name"), T("tagline", "Tagline"), 
     A("summary", "Short text on the home page"), A("description", "Description on the product page"),
     A("highlights", "Highlights", "One per line"),
-    { name: "slug", label: "Web address name", kind: "text", help: "Small letters, numbers and dashes" },
+    { name: "slug", label: "Web address name", kind: "text", help: "Small letters, numbers and dashes. If you change it, links with the old name still open this product" },
     { name: "sizeId", label: "Size", kind: "select", help: "Choose from the list. To add a size, go to Product sizes. Shown wherever a text has {size} in it, in every language" },
     { name: "group", label: "Product type", kind: "select", help: "Choose from the list. To add or rename a type, go to Product types. Used by the type filter on the Products page" },
     { name: "price", label: "Price for 1 bottle", kind: "number", help: "Leave empty to show the 'price to be confirmed' text" },
